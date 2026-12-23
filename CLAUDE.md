@@ -1,7 +1,7 @@
 # Throttle Bug
 
-Spec: `PRD.md`. Current phase: 1 (Pipeline).
-Build 1 installed and ran on the owner's phone. Do not start the next phase until asked.
+Spec: `PRD.md`. Current phase: 2 (Draw and ride).
+Phase 1 passed on the owner's phone (build 2 updated over build 1). Crashes other than falling off the map belong to phase 3.
 
 - Engine: Godot 4.8-stable, GDScript. Keep this version for the whole project.
 - Portrait, base size 1080 x 2340.

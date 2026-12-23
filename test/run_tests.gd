@@ -17,6 +17,10 @@ func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/size/viewport_width") == 1080, "base width")
 	_check(ProjectSettings.get_setting("display/window/size/viewport_height") == 2340, "base height")
 	_check(ProjectSettings.get_setting("display/window/handheld/orientation") == 1, "portrait")
+	_test_track()
+	_test_ride()
+	screen.queue_free()
+	await _test_game()
 	print("FAILED: %d" % _failures if _failures else "ALL PASSED")
 	quit(1 if _failures else 0)
 
@@ -25,3 +29,109 @@ func _check(ok: bool, label: String) -> void:
 	print(("ok   " if ok else "FAIL ") + label)
 	if not ok:
 		_failures += 1
+
+
+func _line(points: Array) -> Array[PackedVector2Array]:
+	return [Track.subdivide(PackedVector2Array(points))]
+
+
+func _run_ride(ride: Ride) -> Ride:
+	while not ride.finished:
+		ride.step()
+	return ride
+
+
+func _test_track() -> void:
+	var track := Track.new()
+	track.add_line(PackedVector2Array([Vector2(0, 0), Vector2(20, 0)]), false, 1.0)
+	_check(track.strokes[0].size() == 11, "long lines are subdivided")
+	track.add_line(PackedVector2Array([Vector2(20.5, 0.2), Vector2(40, 0)]), false, 1.0)
+	_check(track.strokes[1][0] == Vector2(20, 0), "line ends snap together")
+	_check(track.undo() and track.strokes.size() == 1, "undo")
+	_check(track.redo() and track.strokes.size() == 2, "redo")
+	track.checkpoint()
+	track.erase(Vector2(10, 0), 1.0)
+	_check(track.strokes.size() == 3, "eraser splits a line")
+	track.clear()
+	_check(track.strokes.is_empty() and track.undo() and track.strokes.size() == 3, "clear can be undone")
+	track.save("user://test.dat")
+	var loaded := Track.new()
+	loaded.restore("user://test.dat")
+	_check(loaded.strokes == track.strokes, "saved drawing reloads exactly")
+
+
+func _test_ride() -> void:
+	var wavy := PackedVector2Array()
+	for i in 200:
+		wavy.append(Vector2(i * 4.0 - 8.0, 3.0 + i * 0.5 + sin(i * 0.3) * 4.0))
+	var strokes := _line(Array(wavy))
+	var first := _run_ride(Ride.new(strokes))
+	var same := 0
+	for i in 100:
+		var again := _run_ride(Ride.new(strokes))
+		if again.position == first.position and again.velocity == first.velocity and again.angle == first.angle and again.steps == first.steps and again.distance == first.distance:
+			same += 1
+	_check(same == 100, "same drawing gives the same result %d/100" % same)
+	_check(first.distance > 100.0, "ship travels down a wavy slope (%d m)" % int(first.distance))
+
+	var nothing := _run_ride(Ride.new([]))
+	_check(nothing.reason == "Fell off the map", "no track means falling off")
+
+	var ramp := Ride.new(_line([Vector2(-5, -1), Vector2(1500, 752)]))
+	var fastest := 0.0
+	while not ramp.finished and ramp.position.y < 250.0:
+		ramp.step()
+		fastest = maxf(fastest, ramp.velocity.length())
+	_check(absf(fastest - Config.TOP_SPEED) < 0.01, "ramp reaches top speed and no more (%.2f)" % fastest)
+
+	var flat := Ride.new(_line([Vector2(-5, 1.5), Vector2(1500, 1.5)]))
+	for i in 1200:
+		flat.step()
+	_check(absf(flat.velocity.x - (Config.LAUNCH_SPEED - Config.ROLL_FRICTION * 10.0)) < 0.2, "slows gradually on flat (%.2f)" % flat.velocity.x)
+	_check(flat.grounded() and absf(flat.position.y) < 0.1, "stays on the track")
+	_run_ride(flat)
+	_check(flat.reason == "Full 30 seconds" and flat.steps == 3600, "run ends at 30 seconds")
+
+	var lip := PackedVector2Array([Vector2(-5, 1.5), Vector2(20, 1.5)])
+	for i in range(1, 9):
+		var a := i * 0.1
+		lip.append(Vector2(20 + sin(a) * 15.0, 1.5 - (1.0 - cos(a)) * 15.0))
+	var jump := Ride.new(_line(Array(lip)))
+	for i in 240:
+		jump.step()
+	var angle := jump.angle
+	var spin := jump.spin
+	jump.step()
+	_check(not jump.grounded() and spin < -0.9 and jump.spin == spin and jump.angle < angle, "keeps its spin in the air")
+
+
+func _test_game() -> void:
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	game.save_path = "user://test_game.dat"
+	DirAccess.remove_absolute(game.save_path)
+	root.add_child(game)
+	await process_frame
+	var mid: Vector2 = game.canvas_rect().get_center()
+	game.touch_down(0, mid)
+	for i in 10:
+		game.touch_move(0, mid + Vector2(i * 30, i * 5))
+	game.touch_up(0)
+	_check(game.track.strokes.size() == 1, "one finger draws a line")
+	game.touch_down(0, mid)
+	game.touch_move(0, mid + Vector2(100, 0))
+	game.touch_down(1, mid + Vector2(0, 200))
+	var zoom: float = game._zoom
+	game.touch_move(1, mid + Vector2(0, 400))
+	game.touch_up(1)
+	game.touch_move(0, mid + Vector2(200, 0))
+	game.touch_up(0)
+	_check(game.track.strokes.size() == 1, "two fingers leave no stray mark")
+	_check(game._zoom > zoom, "pinch zooms")
+	game.fit_map()
+	game.launch()
+	for i in 5:
+		await process_frame
+	game.end_run()
+	_check(game.ride.reason == "Run ended", "End run button works")
+	game.edit()
+	_check(game.track.strokes.size() == 1, "drawing is kept after a run")
