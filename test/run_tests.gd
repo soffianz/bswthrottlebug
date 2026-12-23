@@ -9,6 +9,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	Profile.path = "user://test_profile.dat"
+	DirAccess.remove_absolute(Profile.path)
 	var screen: Control = load("res://scenes/title.tscn").instantiate()
 	root.add_child(screen)
 	await process_frame
@@ -24,6 +26,7 @@ func _run() -> void:
 	_test_crashes()
 	screen.queue_free()
 	await _test_game()
+	await _test_hangar()
 	print("FAILED: %d" % _failures if _failures else "ALL PASSED")
 	quit(1 if _failures else 0)
 
@@ -146,6 +149,22 @@ func _test_game() -> void:
 	game.new_map()
 	_check(game.map.seed_number != number and game.track.strokes.is_empty(), "new map clears the drawing")
 	_check(game.track.undo() and game.track.strokes.size() == 1, "undo brings the drawing back")
+	var balance: int = game.profile.credits
+	game.launch()
+	for i in 600:
+		game.ride.step()
+	var earned: int = game.ride.score().credits
+	game.end_run()
+	for i in 5:
+		await process_frame
+	game.edit()
+	_check(earned > 0 and game.profile.credits == balance + earned, "a run pays out exactly once (%d)" % earned)
+	balance = game.profile.credits
+	game.launch(Vector2.ZERO, true)
+	for i in 600:
+		game.ride.step()
+	game.edit()
+	_check(game.profile.credits == balance, "previews pay nothing")
 
 
 func _test_maps() -> void:
@@ -231,3 +250,50 @@ func _test_crashes() -> void:
 	for i in 300:
 		spinner.step()
 	_check(not spinner.crashed and spinner.flips == 1 and spinner.airs.size() == 1, "landed flip and big air both count (%d, %d, %s)" % [spinner.flips, spinner.airs.size(), spinner.reason])
+
+
+func _test_hangar() -> void:
+	DirAccess.remove_absolute(Profile.path)
+	var total := 0
+	for entry in Config.ITEMS:
+		total += entry.price
+	_check(total == 14900, "unlocking everything costs 14,900 (%d)" % total)
+	var profile := Profile.load_profile()
+	_check(profile.equipped.size() == Config.SLOTS.size() and profile.stats() == Config.DEFAULT_STATS, "new player has stock parts")
+	_check(not profile.buy("pulse"), "cannot buy without credits")
+	profile.earn(1500)
+	_check(profile.buy("pulse") and profile.buy("glider") and not profile.buy("pulse"), "buys once and equips")
+	var again := Profile.load_profile()
+	_check(again.credits == 300 and again.equipped.thrusters == "pulse" and again.equipped.wings == "glider", "unlocks survive a restart")
+	var stats := again.stats()
+	_check(is_equal_approx(stats.top_speed, 44.0) and is_equal_approx(stats.air_gravity, 0.8), "perks change the ride")
+
+	var flat := _line([Vector2(-5, 1.5), Vector2(900, 1.5)])
+	var slope := _line([Vector2(-5, -1), Vector2(900, 180)])
+	var speeds := {}
+	for id in ["standard", "light", "heavy"]:
+		var perks := Config.DEFAULT_STATS.duplicate()
+		perks.merge(Profile.item(id).get("stats", {}), true)
+		var ride := Ride.new(slope, Vector2.ZERO, null, perks)
+		for i in 240:
+			ride.step()
+		speeds[id] = ride.velocity.length()
+		var drop := _run_ride(Ride.new(_line([Vector2(-5, 13), Vector2(900, 13)]), Vector2.ZERO, null, perks))
+		_check(drop.crashed == (id == "light"), "%s armour on a 21 m/s landing (%s)" % [id, drop.reason])
+	var drift := 0.0
+	for i in 20:
+		var shifted := Ride.new(_line([Vector2(-5.0 - i * 0.1, 13), Vector2(900, 13)]))
+		for n in 200:
+			shifted.step()
+		drift = maxf(drift, absf(shifted.velocity.x - Config.LAUNCH_SPEED))
+	_check(drift < 1.0, "landing on a join adds no speed (%.2f)" % drift)
+	_check(speeds.light > speeds.standard and speeds.standard > speeds.heavy, "armour changes acceleration")
+	_check(Ride.new(flat, Vector2.ZERO, null, stats).velocity.x == 24.0, "faster launch")
+
+	var hangar: Control = load("res://scenes/hangar.tscn").instantiate()
+	root.add_child(hangar)
+	await process_frame
+	hangar._choose("lime")
+	_check(not hangar.profile.owned.has("lime"), "first tap only asks")
+	hangar._choose("lime")
+	_check(hangar.profile.equipped.colour == "lime" and hangar.profile.credits == 150, "second tap buys")

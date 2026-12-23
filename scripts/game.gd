@@ -11,6 +11,9 @@ var ride: Ride
 var save_path := Config.SAVE_PATH
 var map_path := Config.MAP_PATH
 var map: MapData
+var profile: Profile
+var _banked := true
+var _trail := PackedVector2Array()
 
 var _camera := Config.LAUNCH_POINT + Config.DRAW_OFFSET
 var _zoom := Config.DRAW_ZOOM
@@ -30,12 +33,14 @@ var _ride_bar: Control
 var _status: Label
 var _clear: Button
 var _new_map: Button
+var _hangar: Button
 var _results: PanelContainer
 var _results_text: Label
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	profile = Profile.load_profile()
 	track.restore(save_path)
 	_load_map()
 	_build_ui()
@@ -54,6 +59,8 @@ func _build_ui() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_font_size_override("font_size", Config.UI_FONT_SIZE)
 	top.add_child(_status)
+	_hangar = _button(top, "Hangar", _to_hangar)
+	_hangar.size_flags_stretch_ratio = 0.35
 	_new_map = _button(top, "New map", _on_new_map)
 	_new_map.size_flags_stretch_ratio = 0.35
 
@@ -127,6 +134,7 @@ func _on_new_map() -> void:
 
 ## Rolls a fresh layout. The old drawing is cleared, and Undo brings it back.
 func new_map() -> void:
+	_bank()
 	_set_map(randi())
 	track.clear()
 	_changed()
@@ -207,7 +215,14 @@ func _changed() -> void:
 	queue_redraw()
 
 
+func _to_hangar() -> void:
+	_bank()
+	Hangar.return_scene = "res://scenes/game.tscn"
+	get_tree().change_scene_to_file("res://scenes/hangar.tscn")
+
+
 func _to_menu() -> void:
+	_bank()
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
@@ -352,11 +367,15 @@ func _inside_map(points: PackedVector2Array) -> PackedVector2Array:
 # --- Ride ---
 
 func launch(start := Config.LAUNCH_POINT, preview := false) -> void:
+	_bank()
 	if mode == Mode.DRAW:
 		_draw_view = [_camera, _zoom]
 	mode = Mode.RIDE
 	_preview = preview
-	ride = Ride.new(track.strokes, start, map)
+	ride = Ride.new(track.strokes, start, map, profile.stats())
+	_banked = preview
+	_trail.clear()
+	_hangar.hide()
 	_results.hide()
 	_new_map.hide()
 	_fingers.clear()
@@ -383,6 +402,7 @@ func end_run() -> void:
 
 
 func edit() -> void:
+	_bank()
 	mode = Mode.DRAW
 	_camera = _draw_view[0]
 	_zoom = _draw_view[1]
@@ -391,12 +411,15 @@ func edit() -> void:
 	_ride_bar.hide()
 	_results.hide()
 	_new_map.show()
+	_hangar.show()
 	_draw_bar.show()
 	_set_tool(Tool.PENCIL)
 
 
 func _process(delta: float) -> void:
 	if mode != Mode.RIDE:
+		if profile.equipped.glow == "heartbeat":
+			queue_redraw()
 		return
 	# Frame time only decides how many fixed steps to run, never their size.
 	_clock = minf(_clock + delta, 0.25)
@@ -411,6 +434,9 @@ func _process(delta: float) -> void:
 		var wanted := lerpf(Config.RIDE_ZOOM, Config.RIDE_ZOOM_FAR, clampf(maxf(speed, height), 0.0, 1.0))
 		_zoom = lerpf(_zoom, wanted * _pinch, minf(1.0, delta * Config.ZOOM_EASE))
 		_camera = ride.position
+		_trail.append(ride.position - Vector2(Config.SHIP_LENGTH / 2.0, 0).rotated(ride.angle))
+		if _trail.size() > Config.TRAIL_POINTS:
+			_trail.remove_at(0)
 	var title := "Preview" if _preview else "Ride"
 	if ride.finished:
 		title = ride.reason
@@ -420,9 +446,18 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _show_results() -> void:
-	if _preview:
+## Pays out a run once, however it was left. Previews never pay.
+func _bank() -> void:
+	if _banked or not ride:
 		return
+	_banked = true
+	profile.earn(ride.score().credits)
+
+
+func _show_results() -> void:
+	if _preview or _banked:
+		return
+	_bank()
 	var s := ride.score()
 	var lines := [ride.reason, "",
 		"Distance (%d m)  %d" % [ride.distance, s.distance],
@@ -433,7 +468,7 @@ func _show_results() -> void:
 		"Near misses (%d)  %d" % [ride.near_misses, s.near],
 		"Data shards (%d)  %d" % [ride.collected.size(), s.shards],
 		"Trick multiplier  x%s" % str(s.multiplier),
-		"", "TOTAL  %d" % s.total, "Credits earned  %d" % s.credits, ""]
+		"", "TOTAL  %d" % s.total, "Credits earned  %d" % s.credits, "Balance  %d" % profile.credits, ""]
 	_results_text.text = "\n".join(lines)
 	_results.show()
 
@@ -466,6 +501,8 @@ func _draw() -> void:
 
 	draw_circle(Config.LAUNCH_POINT, 0.6, Color.WHITE)
 	var at: Vector2 = ride.position if mode == Mode.RIDE else Config.LAUNCH_POINT
+	if mode == Mode.RIDE:
+		_engine_trail(px)
 	_ship(at, ride.angle if mode == Mode.RIDE else 0.0)
 
 
@@ -489,14 +526,42 @@ func _objects(px: float) -> void:
 
 
 func _neon(points: PackedVector2Array, px: float) -> void:
-	draw_polyline(points, Color(Config.TRACK_COLOUR, 0.22), Config.GLOW_WIDTH_PX * px)
-	draw_polyline(points, Config.TRACK_COLOUR, Config.TRACK_WIDTH_PX * px)
+	var colour := Config.TRACK_COLOUR
+	var glow := Config.GLOW_WIDTH_PX
+	match profile.equipped.glow:
+		"plasma":
+			draw_polyline(points, Color(colour, 0.12), glow * 2.2 * px)
+		"heartbeat":
+			glow *= 1.0 + 0.6 * absf(sin(Time.get_ticks_msec() / 300.0))
+	draw_polyline(points, Color(colour, 0.22), glow * px)
+	draw_polyline(points, colour, Config.TRACK_WIDTH_PX * px)
+	if profile.equipped.glow == "rails":
+		draw_polyline(points, Color(0.04, 0.03, 0.09), Config.TRACK_WIDTH_PX * 0.45 * px)
+
+
+func _engine_trail(px: float) -> void:
+	var colour := profile.colour()
+	for i in range(1, _trail.size()):
+		var age := float(i) / _trail.size() # 0 is oldest
+		var faded := Color(colour, age * 0.8)
+		match profile.equipped.trail:
+			"ribbon":
+				draw_line(_trail[i - 1], _trail[i], faded, 16.0 * age * px)
+			"sparks":
+				draw_circle(_trail[i] + Vector2(sin(i * 7.3), cos(i * 4.1)) * 1.2, 4.0 * px, faded)
+			"pixels":
+				if i % 2 == 0:
+					draw_rect(Rect2(_trail[i] - Vector2(0.5, 0.5), Vector2.ONE * age * 1.4), faded)
+			"rings":
+				if i % 4 == 0:
+					draw_arc(_trail[i], 0.4 + (1.0 - age) * 1.6, 0.0, TAU, 16, faded, 3.0 * px)
 
 
 func _ship(at: Vector2, angle: float) -> void:
 	var half := Config.SHIP_LENGTH / 2.0
 	var r := Config.SHIP_RADIUS
-	var shape := Transform2D(angle, at) * PackedVector2Array([
-		Vector2(half, r * 0.4), Vector2(-half, r * 0.9), Vector2(-half * 0.6, 0), Vector2(-half, -r * 0.8)])
-	draw_colored_polygon(shape, Config.SHIP_COLOUR)
+	var shape := PackedVector2Array()
+	for point in Config.SHAPES[profile.equipped.vehicle]:
+		shape.append(at + Vector2(point.x * half, point.y * r).rotated(angle))
+	draw_colored_polygon(shape, profile.colour())
 	draw_circle(at + Vector2(half * 0.2, -r * 0.1).rotated(angle), r * 0.3, Color.WHITE)

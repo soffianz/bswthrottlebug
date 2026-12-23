@@ -13,6 +13,13 @@ func _ready() -> void:
 	play.add_theme_font_size_override("font_size", Config.BUILD_FONT_SIZE)
 	play.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/game.tscn"))
 	$Box.add_child(play)
+	var hangar := play.duplicate(0) as Button
+	hangar.name = "Hangar"
+	hangar.text = "Hangar"
+	hangar.pressed.connect(func() -> void:
+		Hangar.return_scene = "res://scenes/title.tscn"
+		get_tree().change_scene_to_file("res://scenes/hangar.tscn"))
+	$Box.add_child(hangar)
 
 
 func _style(label: Label, text: String, size: int, colour: Color) -> void:

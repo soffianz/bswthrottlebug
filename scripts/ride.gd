@@ -6,6 +6,7 @@ extends RefCounted
 const DT := 1.0 / Config.STEPS_PER_SECOND
 
 var position := Config.LAUNCH_POINT
+var stats := Config.DEFAULT_STATS
 var velocity := Vector2(Config.LAUNCH_SPEED, 0)
 var angle := 0.0
 var spin := 0.0
@@ -33,7 +34,9 @@ var _grid := {}
 var _ends := {}
 
 
-func _init(strokes: Array[PackedVector2Array], start := Config.LAUNCH_POINT, layout: MapData = null) -> void:
+func _init(strokes: Array[PackedVector2Array], start := Config.LAUNCH_POINT, layout: MapData = null, perks := Config.DEFAULT_STATS) -> void:
+	stats = perks
+	velocity = Vector2(stats.launch_speed, 0)
 	position = start
 	_start_x = start.x
 	map = layout if layout else MapData.new()
@@ -59,6 +62,10 @@ func _add_segment(a: Vector2, b: Vector2) -> void:
 			_grid[key].append(index)
 
 
+func top_speed() -> float:
+	return stats.top_speed * stats.speed_factor
+
+
 func grounded() -> bool:
 	return _air_steps < Config.GROUND_GRACE_STEPS
 
@@ -70,7 +77,8 @@ func time() -> float:
 func step() -> void:
 	if finished:
 		return
-	velocity.y += Config.GRAVITY * DT
+	# Wings only soften gravity in the air.
+	velocity.y += Config.GRAVITY * DT * (1.0 if grounded() else stats.air_gravity)
 	for cloud in map.clouds:
 		if position.distance_to(Vector2(cloud.x, cloud.y)) < cloud.z:
 			velocity *= 1.0 - Config.EMP_DRAG * DT
@@ -81,18 +89,25 @@ func step() -> void:
 	var impact := 0.0
 	var cell := Vector2i((position / Config.GRID_CELL).floor())
 	var nearby: Array = _grid.get(cell, [])
-	for index in nearby:
-		var close := Geometry2D.get_closest_point_to_segment(position, _a[index], _b[index])
-		var offset := position - close
-		var gap := offset.length()
-		if gap >= Config.SHIP_RADIUS or gap < 0.0001:
-			continue
-		var n := offset / gap
+	# Nearest piece of track first: where two pieces join, taking them in list
+	# order could push at a slant, softening the impact and adding speed.
+	for _contact in 3:
+		var close := Vector2.ZERO
+		var gap := Config.SHIP_RADIUS - 0.0001
+		for index in nearby:
+			var point := Geometry2D.get_closest_point_to_segment(position, _a[index], _b[index])
+			var d := position.distance_to(point)
+			if d < gap and d >= 0.0001:
+				gap = d
+				close = point
+		if gap >= Config.SHIP_RADIUS - 0.0001:
+			break
+		var n := (position - close) / gap
 		position = close + n * Config.SHIP_RADIUS
 		var into := velocity.dot(n)
 		if into < 0.0:
 			velocity -= n * into
-			impact = maxf(impact, -into)
+			impact -= into
 		# Rolling off the tip of a line still bumps the ship but must not
 		# change its tilt, or a curved lip could never make it flip.
 		if not _ends.has(close):
@@ -106,14 +121,17 @@ func step() -> void:
 			return
 		_air_steps = 0
 		_air_turn = 0.0
+		# Armour weight changes how quickly the slope speeds the ship up.
+		var along := Vector2(-normal.y, normal.x)
+		velocity += along * along.y * Config.GRAVITY * DT * (stats.accel - 1.0)
 		var speed := maxf(0.0, velocity.length() - Config.ROLL_FRICTION * DT)
-		velocity = velocity.normalized() * minf(speed, Config.TOP_SPEED)
+		velocity = velocity.normalized() * minf(speed, top_speed())
 		var turn := angle_difference(angle, target) * Config.TILT_RESPONSE
 		angle += turn
 		spin = lerpf(spin, turn / DT, Config.SPIN_RESPONSE)
 	else:
 		_air_steps += 1
-		velocity = velocity.limit_length(Config.TOP_SPEED * Config.AIR_SPEED_FACTOR)
+		velocity = velocity.limit_length(top_speed() * Config.AIR_SPEED_FACTOR)
 		angle += spin * DT
 		_air_turn += spin * DT
 
@@ -136,7 +154,7 @@ func _land(impact: float, tilt: float) -> bool:
 	if absf(tilt) > Config.LANDING_MAX_ANGLE:
 		_crash("Landed on your nose or cockpit")
 		return false
-	if impact > Config.LANDING_STRENGTH:
+	if impact > stats.landing:
 		_crash("Landed too hard")
 		return false
 	var seconds := _air_steps * DT

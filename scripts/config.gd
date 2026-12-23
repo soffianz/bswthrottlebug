@@ -106,3 +106,57 @@ const WALL_COLOUR := Color(1.0, 0.45, 0.15)
 const DRONE_COLOUR := Color(1.0, 0.2, 0.3)
 const CLOUD_COLOUR := Color(0.6, 0.45, 1.0, 0.22)
 const SHARD_COLOUR := Color(1.0, 0.9, 0.3)
+
+# --- Hangar ---
+const PROFILE_PATH := "user://profile.dat"
+const SLOTS := ["thrusters", "armour", "wings", "vehicle", "colour", "trail", "glow"]
+const SLOT_NAMES := {"thrusters": "Thrusters", "armour": "Armour", "wings": "Wings",
+	"vehicle": "Vehicles", "colour": "Neon colours", "trail": "Engine trails", "glow": "Track glow"}
+const DEFAULT_STATS := {"top_speed": TOP_SPEED, "launch_speed": LAUNCH_SPEED,
+	"accel": 1.0, "landing": LANDING_STRENGTH, "air_gravity": 1.0, "speed_factor": 1.0}
+## The first item in each slot is free and equipped from the start.
+const ITEMS := [
+	{"id": "stock", "slot": "thrusters", "name": "Stock", "price": 0, "note": "Top speed 40 m/s"},
+	{"id": "pulse", "slot": "thrusters", "name": "Pulse", "price": 300, "note": "Top speed 44, faster launch",
+		"stats": {"top_speed": 44.0, "launch_speed": 24.0}},
+	{"id": "ion", "slot": "thrusters", "name": "Ion", "price": 900, "note": "Top speed 48, fastest launch",
+		"stats": {"top_speed": 48.0, "launch_speed": 28.0}},
+	{"id": "standard", "slot": "armour", "name": "Standard", "price": 0, "note": "Normal weight and strength"},
+	{"id": "light", "slot": "armour", "name": "Light", "price": 300, "note": "+10% acceleration, fragile landings",
+		"stats": {"accel": 1.1, "landing": 20.0}},
+	{"id": "heavy", "slot": "armour", "name": "Heavy", "price": 900, "note": "-10% acceleration, tough landings",
+		"stats": {"accel": 0.9, "landing": 36.0}},
+	{"id": "nowings", "slot": "wings", "name": "None", "price": 0, "note": "No change"},
+	{"id": "stub", "slot": "wings", "name": "Stub", "price": 300, "note": "-10% air gravity, -3% top speed",
+		"stats": {"air_gravity": 0.9, "speed_factor": 0.97}},
+	{"id": "glider", "slot": "wings", "name": "Glider", "price": 900, "note": "-20% air gravity, -6% top speed",
+		"stats": {"air_gravity": 0.8, "speed_factor": 0.94}},
+	{"id": "scout", "slot": "vehicle", "name": "Scout ship", "price": 0},
+	{"id": "hoverbike", "slot": "vehicle", "name": "Hoverbike", "price": 1500},
+	{"id": "hauler", "slot": "vehicle", "name": "Cargo hauler", "price": 2500},
+	{"id": "beetle", "slot": "vehicle", "name": "Beetle", "price": 4000},
+	{"id": "pink", "slot": "colour", "name": "Pink", "price": 0, "colour": Color(1.0, 0.35, 0.8)},
+	{"id": "lime", "slot": "colour", "name": "Lime", "price": 150, "colour": Color(0.6, 1.0, 0.2)},
+	{"id": "amber", "slot": "colour", "name": "Amber", "price": 150, "colour": Color(1.0, 0.7, 0.1)},
+	{"id": "red", "slot": "colour", "name": "Red", "price": 150, "colour": Color(1.0, 0.25, 0.25)},
+	{"id": "violet", "slot": "colour", "name": "Violet", "price": 150, "colour": Color(0.65, 0.4, 1.0)},
+	{"id": "ice", "slot": "colour", "name": "Ice", "price": 150, "colour": Color(0.75, 0.95, 1.0)},
+	{"id": "gold", "slot": "colour", "name": "Gold", "price": 150, "colour": Color(1.0, 0.85, 0.35)},
+	{"id": "notrail", "slot": "trail", "name": "None", "price": 0},
+	{"id": "ribbon", "slot": "trail", "name": "Ribbon", "price": 300},
+	{"id": "sparks", "slot": "trail", "name": "Sparks", "price": 300},
+	{"id": "pixels", "slot": "trail", "name": "Pixels", "price": 300},
+	{"id": "rings", "slot": "trail", "name": "Rings", "price": 300},
+	{"id": "classic", "slot": "glow", "name": "Classic", "price": 0},
+	{"id": "plasma", "slot": "glow", "name": "Plasma", "price": 400},
+	{"id": "rails", "slot": "glow", "name": "Twin rails", "price": 400},
+	{"id": "heartbeat", "slot": "glow", "name": "Heartbeat", "price": 400},
+]
+## Vehicle outlines in half-lengths (x) and ship radii (y). Looks only.
+const SHAPES := {
+	"scout": [Vector2(1, 0.4), Vector2(-1, 0.9), Vector2(-0.6, 0), Vector2(-1, -0.8)],
+	"hoverbike": [Vector2(1, 0), Vector2(0.5, 0.7), Vector2(-1, 0.7), Vector2(-0.8, 0.1), Vector2(-0.1, 0.1), Vector2(0.3, -0.8), Vector2(0.5, -0.1)],
+	"hauler": [Vector2(1, 0), Vector2(1, 0.8), Vector2(-1, 0.8), Vector2(-1, -0.9), Vector2(0.3, -0.9), Vector2(0.5, 0)],
+	"beetle": [Vector2(1, 0.2), Vector2(0.8, 0.7), Vector2(-0.9, 0.7), Vector2(-1, 0.1), Vector2(-0.6, -0.6), Vector2(-0.1, -1.0), Vector2(0.4, -0.7), Vector2(0.6, -0.1)],
+}
+const TRAIL_POINTS := 24
