@@ -9,10 +9,12 @@ var tool := Tool.PENCIL
 var mode := Mode.DRAW
 var ride: Ride
 var save_path := Config.SAVE_PATH
+var map_path := Config.MAP_PATH
+var map: MapData
 
-var _camera := Config.LAUNCH_POINT
+var _camera := Config.LAUNCH_POINT + Config.DRAW_OFFSET
 var _zoom := Config.DRAW_ZOOM
-var _draw_view := [Config.LAUNCH_POINT, Config.DRAW_ZOOM]
+var _draw_view := [Config.LAUNCH_POINT + Config.DRAW_OFFSET, Config.DRAW_ZOOM]
 var _fingers := {}
 var _stroke := PackedVector2Array()
 var _drawing := false
@@ -27,11 +29,15 @@ var _draw_bar: Control
 var _ride_bar: Control
 var _status: Label
 var _clear: Button
+var _new_map: Button
+var _results: PanelContainer
+var _results_text: Label
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	track.restore(save_path)
+	_load_map()
 	_build_ui()
 	_set_tool(Tool.PENCIL)
 
@@ -48,6 +54,8 @@ func _build_ui() -> void:
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_font_size_override("font_size", Config.UI_FONT_SIZE)
 	top.add_child(_status)
+	_new_map = _button(top, "New map", _on_new_map)
+	_new_map.size_flags_stretch_ratio = 0.35
 
 	_draw_bar = _bottom_box()
 	var tools := _row(_draw_bar)
@@ -68,6 +76,65 @@ func _build_ui() -> void:
 	_button(row, "Retry", _retry)
 	_button(row, "End run", end_run)
 	_ride_bar.hide()
+
+	var centre := CenterContainer.new()
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_results = PanelContainer.new()
+	_results.custom_minimum_size.x = 900
+	var back := StyleBoxFlat.new()
+	back.bg_color = Config.PANEL_COLOUR
+	back.set_content_margin_all(30)
+	back.set_corner_radius_all(24)
+	_results.add_theme_stylebox_override("panel", back)
+	centre.add_child(_results)
+	var column := VBoxContainer.new()
+	_results.add_child(column)
+	_results_text = Label.new()
+	_results_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_results_text.add_theme_font_size_override("font_size", Config.UI_FONT_SIZE)
+	column.add_child(_results_text)
+	_button(column, "Retry this map", _retry)
+	_button(column, "Edit drawing", edit)
+	_button(column, "New map", new_map)
+	_results.hide()
+
+
+# --- Map ---
+
+func _load_map() -> void:
+	var file := FileAccess.open(map_path, FileAccess.READ) if FileAccess.file_exists(map_path) else null
+	if file:
+		map = MapData.generate(file.get_64())
+	else:
+		_set_map(randi())
+
+
+func _set_map(number: int) -> void:
+	map = MapData.generate(number)
+	var file := FileAccess.open(map_path, FileAccess.WRITE)
+	if file:
+		file.store_64(number)
+
+
+func _on_new_map() -> void:
+	if _new_map.text == "New map":
+		_new_map.text = "Sure?"
+		return
+	new_map()
+
+
+## Rolls a fresh layout. The old drawing is cleared, and Undo brings it back.
+func new_map() -> void:
+	_set_map(randi())
+	track.clear()
+	_changed()
+	if mode == Mode.RIDE:
+		edit()
+	_new_map.text = "New map"
+	_camera = Config.LAUNCH_POINT + Config.DRAW_OFFSET
+	_zoom = Config.DRAW_ZOOM
 
 
 func _bottom_box() -> VBoxContainer:
@@ -112,6 +179,7 @@ func _set_tool(value: Tool) -> void:
 		_tool_buttons[key].modulate = Config.SHIP_COLOUR if key == tool else Color.WHITE
 	_status.text = "Tap the track to preview" if tool == Tool.TEST else "Draw your track"
 	_clear.text = "Clear"
+	_new_map.text = "New map"
 	queue_redraw()
 
 
@@ -165,6 +233,10 @@ func to_screen(world: Vector2) -> Vector2:
 ## Frames the launch point and everything drawn.
 func fit_map() -> void:
 	var box := Rect2(Config.LAUNCH_POINT, Vector2.ZERO)
+	for area in map.bounds():
+		box = box.merge(area)
+	for shard in map.shards:
+		box = box.expand(shard)
 	for stroke in track.strokes:
 		for point in stroke:
 			box = box.expand(point)
@@ -284,7 +356,9 @@ func launch(start := Config.LAUNCH_POINT, preview := false) -> void:
 		_draw_view = [_camera, _zoom]
 	mode = Mode.RIDE
 	_preview = preview
-	ride = Ride.new(track.strokes, start)
+	ride = Ride.new(track.strokes, start, map)
+	_results.hide()
+	_new_map.hide()
 	_fingers.clear()
 	_drawing = false
 	_erasing = false
@@ -305,6 +379,7 @@ func end_run() -> void:
 	if ride and not ride.finished:
 		ride.finished = true
 		ride.reason = "Run ended"
+		_show_results()
 
 
 func edit() -> void:
@@ -314,6 +389,8 @@ func edit() -> void:
 	_fingers.clear()
 	_gesture = false
 	_ride_bar.hide()
+	_results.hide()
+	_new_map.show()
 	_draw_bar.show()
 	_set_tool(Tool.PENCIL)
 
@@ -326,6 +403,8 @@ func _process(delta: float) -> void:
 	while _clock >= Ride.DT:
 		ride.step()
 		_clock -= Ride.DT
+		if ride.finished:
+			_show_results()
 	if not ride.finished:
 		var speed := ride.velocity.length() / Config.TOP_SPEED
 		var height := 0.0 if ride.grounded() else clampf((Config.LAUNCH_POINT.y - ride.position.y) / Config.ZOOM_HEIGHT, 0.3, 1.0)
@@ -335,8 +414,28 @@ func _process(delta: float) -> void:
 	var title := "Preview" if _preview else "Ride"
 	if ride.finished:
 		title = ride.reason
-	_status.text = "%s  %.1f s  %d m" % [title, ride.time(), int(ride.distance)]
+	_status.text = "%s  %.1f s" % [title, ride.time()]
+	if not _preview and not ride.finished:
+		_status.text += "  %d pts" % ride.score().total
 	queue_redraw()
+
+
+func _show_results() -> void:
+	if _preview:
+		return
+	var s := ride.score()
+	var lines := [ride.reason, "",
+		"Distance (%d m)  %d" % [ride.distance, s.distance],
+		"Time survived  %d" % s.time,
+		"Finish bonus  %d" % s.finish,
+		"Big air (%d)  %d" % [ride.airs.size(), s.air],
+		"Flips (%d)  %d" % [ride.flips, s.flips],
+		"Near misses (%d)  %d" % [ride.near_misses, s.near],
+		"Data shards (%d)  %d" % [ride.collected.size(), s.shards],
+		"Trick multiplier  x%s" % str(s.multiplier),
+		"", "TOTAL  %d" % s.total, "Credits earned  %d" % s.credits, ""]
+	_results_text.text = "\n".join(lines)
+	_results.show()
 
 
 # --- Drawing the world ---
@@ -359,6 +458,7 @@ func _draw() -> void:
 		y += gap
 	draw_line(Vector2(low.x, Config.FLOOR_Y), Vector2(high.x, Config.FLOOR_Y), Config.FLOOR_COLOUR, 6.0 * px)
 
+	_objects(px)
 	for stroke in track.strokes:
 		_neon(stroke, px)
 	if _drawing and _stroke.size() > 1:
@@ -367,6 +467,25 @@ func _draw() -> void:
 	draw_circle(Config.LAUNCH_POINT, 0.6, Color.WHITE)
 	var at: Vector2 = ride.position if mode == Mode.RIDE else Config.LAUNCH_POINT
 	_ship(at, ride.angle if mode == Mode.RIDE else 0.0)
+
+
+func _objects(px: float) -> void:
+	var time := ride.time() if mode == Mode.RIDE else 0.0
+	for cloud in map.clouds:
+		draw_circle(Vector2(cloud.x, cloud.y), cloud.z, Config.CLOUD_COLOUR)
+	for wall in map.walls:
+		draw_rect(wall, Color(Config.WALL_COLOUR, 0.45))
+		draw_rect(wall, Config.WALL_COLOUR, false, 3.0 * px)
+	for drone in map.drones:
+		draw_dashed_line(drone.a, drone.b, Color(Config.DRONE_COLOUR, 0.5), 3.0 * px, 12.0 * px)
+		draw_circle(MapData.drone_position(drone, time), maxf(Config.HIT_RADIUS * 1.4, 6.0 * px), Config.DRONE_COLOUR)
+	var size_m := maxf(Config.SHARD_RADIUS, 8.0 * px)
+	for i in map.shards.size():
+		if mode == Mode.RIDE and ride.collected.has(i):
+			continue
+		var at := map.shards[i]
+		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -size_m), at + Vector2(size_m * 0.7, 0),
+			at + Vector2(0, size_m), at + Vector2(-size_m * 0.7, 0)]), Config.SHARD_COLOUR)
 
 
 func _neon(points: PackedVector2Array, px: float) -> void:

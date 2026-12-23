@@ -13,6 +13,18 @@ var steps := 0
 var distance := 0.0
 var finished := false
 var reason := ""
+var crashed := false
+
+var map: MapData
+var airs: Array[float] = [] # seconds, big air that landed safely
+var flips := 0
+var near_misses := 0
+var collected := {} # shard index -> true
+var moving_steps := 0
+var _start_x := 0.0
+var _air_turn := 0.0
+var _close := {} # hazard id -> true while inside the near-miss margin
+var _missed := {}
 
 var _air_steps := Config.GROUND_GRACE_STEPS
 var _a := PackedVector2Array()
@@ -21,8 +33,10 @@ var _grid := {}
 var _ends := {}
 
 
-func _init(strokes: Array[PackedVector2Array], start := Config.LAUNCH_POINT) -> void:
+func _init(strokes: Array[PackedVector2Array], start := Config.LAUNCH_POINT, layout: MapData = null) -> void:
 	position = start
+	_start_x = start.x
+	map = layout if layout else MapData.new()
 	for stroke in strokes:
 		_ends[stroke[0]] = true
 		_ends[stroke[stroke.size() - 1]] = true
@@ -56,13 +70,18 @@ func time() -> float:
 func step() -> void:
 	if finished:
 		return
-	var before := position
 	velocity.y += Config.GRAVITY * DT
+	for cloud in map.clouds:
+		if position.distance_to(Vector2(cloud.x, cloud.y)) < cloud.z:
+			velocity *= 1.0 - Config.EMP_DRAG * DT
+			break
 	position += velocity * DT
 
 	var normal := Vector2.ZERO
+	var impact := 0.0
 	var cell := Vector2i((position / Config.GRID_CELL).floor())
-	for index in _grid.get(cell, []):
+	var nearby: Array = _grid.get(cell, [])
+	for index in nearby:
 		var close := Geometry2D.get_closest_point_to_segment(position, _a[index], _b[index])
 		var offset := position - close
 		var gap := offset.length()
@@ -73,17 +92,22 @@ func step() -> void:
 		var into := velocity.dot(n)
 		if into < 0.0:
 			velocity -= n * into
+			impact = maxf(impact, -into)
 		# Rolling off the tip of a line still bumps the ship but must not
 		# change its tilt, or a curved lip could never make it flip.
 		if not _ends.has(close):
 			normal += n
 
+	steps += 1
 	if normal != Vector2.ZERO:
 		normal = normal.normalized()
+		var target := Vector2(-normal.y, normal.x).angle()
+		if not grounded() and not _land(impact, angle_difference(angle, target)):
+			return
 		_air_steps = 0
+		_air_turn = 0.0
 		var speed := maxf(0.0, velocity.length() - Config.ROLL_FRICTION * DT)
 		velocity = velocity.normalized() * minf(speed, Config.TOP_SPEED)
-		var target := Vector2(-normal.y, normal.x).angle()
 		var turn := angle_difference(angle, target) * Config.TILT_RESPONSE
 		angle += turn
 		spin = lerpf(spin, turn / DT, Config.SPIN_RESPONSE)
@@ -91,13 +115,85 @@ func step() -> void:
 		_air_steps += 1
 		velocity = velocity.limit_length(Config.TOP_SPEED * Config.AIR_SPEED_FACTOR)
 		angle += spin * DT
+		_air_turn += spin * DT
 
-	steps += 1
-	distance += maxf(0.0, position.x - before.x)
-	if position.y > Config.FLOOR_Y:
-		_finish("Fell off the map")
+	if velocity.length() > Config.MOVING_SPEED:
+		moving_steps += 1
+	distance = maxf(distance, position.x - _start_x)
+	_collect()
+	if _hull_hits(nearby):
+		_crash("Nose hit the track")
+	elif _hazards_hit():
+		return
+	elif position.y > Config.FLOOR_Y:
+		_crash("Fell off the map")
 	elif steps >= int(Config.RUN_SECONDS * Config.STEPS_PER_SECOND):
 		_finish("Full 30 seconds")
+
+
+## Judges a touchdown. Air tricks only count if the ship survives it.
+func _land(impact: float, tilt: float) -> bool:
+	if absf(tilt) > Config.LANDING_MAX_ANGLE:
+		_crash("Landed on your nose or cockpit")
+		return false
+	if impact > Config.LANDING_STRENGTH:
+		_crash("Landed too hard")
+		return false
+	var seconds := _air_steps * DT
+	if seconds > Config.BIG_AIR_SECONDS:
+		airs.append(seconds)
+	flips += int(absf(_air_turn) / Config.FLIP_TURN)
+	return true
+
+
+func _hull_hits(nearby: Array) -> bool:
+	for point in [Config.HULL_NOSE, Config.HULL_COCKPIT]:
+		var tip: Vector2 = position + (point as Vector2).rotated(angle)
+		for index in nearby:
+			if Geometry2D.segment_intersects_segment(position, tip, _a[index], _b[index]) != null:
+				return true
+	return false
+
+
+func _collect() -> void:
+	for i in map.shards.size():
+		if not collected.has(i) and position.distance_to(map.shards[i]) < Config.SHIP_RADIUS + Config.SHARD_RADIUS:
+			collected[i] = true
+
+
+func _hazards_hit() -> bool:
+	for i in map.walls.size():
+		var wall := map.walls[i]
+		if _pass_hazard(i, position.distance_to(position.clamp(wall.position, wall.end))):
+			_crash("Hit a firewall")
+			return true
+	for i in map.drones.size():
+		var at := MapData.drone_position(map.drones[i], time())
+		if _pass_hazard(-1 - i, position.distance_to(at) - Config.HIT_RADIUS):
+			_crash("Hit a patrol drone")
+			return true
+	return false
+
+
+## True on contact. Otherwise counts one near miss per hazard once clear of it.
+func _pass_hazard(id: int, gap: float) -> bool:
+	if gap < Config.HIT_RADIUS:
+		return true
+	if gap < Config.NEAR_MISS_MARGIN + Config.HIT_RADIUS:
+		_close[id] = true
+	elif _close.erase(id) and not _missed.has(id):
+		_missed[id] = true
+		near_misses += 1
+	return false
+
+
+func score() -> Dictionary:
+	return Score.tally(distance, moving_steps * DT, reason == "Full 30 seconds" and velocity.length() > Config.MOVING_SPEED, airs, flips, near_misses, collected.size())
+
+
+func _crash(why: String) -> void:
+	crashed = true
+	_finish(why)
 
 
 func _finish(why: String) -> void:

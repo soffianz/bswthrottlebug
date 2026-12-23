@@ -19,6 +19,9 @@ func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/handheld/orientation") == 1, "portrait")
 	_test_track()
 	_test_ride()
+	_test_maps()
+	_test_scoring()
+	_test_crashes()
 	screen.queue_free()
 	await _test_game()
 	print("FAILED: %d" % _failures if _failures else "ALL PASSED")
@@ -75,7 +78,7 @@ func _test_ride() -> void:
 	_check(first.distance > 100.0, "ship travels down a wavy slope (%d m)" % int(first.distance))
 
 	var nothing := _run_ride(Ride.new([]))
-	_check(nothing.reason == "Fell off the map", "no track means falling off")
+	_check(nothing.crashed and nothing.reason == "Fell off the map", "no track means falling off")
 
 	var ramp := Ride.new(_line([Vector2(-5, -1), Vector2(1500, 752)]))
 	var fastest := 0.0
@@ -108,6 +111,7 @@ func _test_ride() -> void:
 func _test_game() -> void:
 	var game: Control = load("res://scenes/game.tscn").instantiate()
 	game.save_path = "user://test_game.dat"
+	game.map_path = "user://test_map.dat"
 	DirAccess.remove_absolute(game.save_path)
 	root.add_child(game)
 	await process_frame
@@ -135,3 +139,95 @@ func _test_game() -> void:
 	_check(game.ride.reason == "Run ended", "End run button works")
 	game.edit()
 	_check(game.track.strokes.size() == 1, "drawing is kept after a run")
+	var number: int = game.map.seed_number
+	game.launch()
+	game.end_run()
+	_check(game._results.visible and game.map.seed_number == number, "results show and retry keeps the map")
+	game.new_map()
+	_check(game.map.seed_number != number and game.track.strokes.is_empty(), "new map clears the drawing")
+	_check(game.track.undo() and game.track.strokes.size() == 1, "undo brings the drawing back")
+
+
+func _test_maps() -> void:
+	var a := MapData.generate(1234)
+	var b := MapData.generate(1234)
+	_check(a.walls == b.walls and a.shards == b.shards and a.drones == b.drones and a.clouds == b.clouds, "a seed always gives the same map")
+	var safe := true
+	var gaps := true
+	var hard := true
+	for number in 200:
+		var map := MapData.generate(number)
+		var boxes := map.bounds()
+		for i in boxes.size():
+			if Vector2.ZERO.distance_to(Vector2.ZERO.clamp(boxes[i].position, boxes[i].end)) <= Config.SAFE_RADIUS:
+				safe = false
+			for j in range(i + 1, boxes.size()):
+				if boxes[i].grow(Config.OBSTACLE_GAP - 0.01).intersects(boxes[j]):
+					gaps = false
+		var off := 0
+		for shard in map.shards:
+			if shard.x < Config.SAFE_RADIUS:
+				safe = false
+			if absf(shard.y - MapData.easy_y(shard.x)) > Config.EASY_BAND:
+				off += 1
+		if off * 3 < map.shards.size():
+			hard = false
+	_check(safe, "nothing spawns within 30 m of launch")
+	_check(gaps, "obstacles always leave a gap")
+	_check(hard, "a third of shards are off the easy route")
+
+
+func _test_scoring() -> void:
+	var example := Score.tally(600, 30, true, [3.0, 2.0], 2, 1, 3)
+	_check(example.total == 1919 and example.credits == 191, "worked example scores 1919 (%d)" % example.total)
+	var ramp := Score.tally(1200, 30, true, [], 0, 0, 0)
+	_check(ramp.total == 1175, "plain ramp scores 1175 (%d)" % ramp.total)
+	_check(example.total > ramp.total, "a varied run beats a plain ramp")
+
+
+func _test_crashes() -> void:
+	var wall := MapData.new()
+	wall.walls.append(Rect2(40, -5, 4, 10))
+	var hit := _run_ride(Ride.new(_line([Vector2(-5, 1.5), Vector2(300, 1.5)]), Vector2.ZERO, wall))
+	_check(hit.crashed and hit.reason == "Hit a firewall", "firewall crashes")
+
+	var near := MapData.new()
+	near.walls.append(Rect2(40, -12, 4, 8.5))
+	near.shards.append(Vector2(80, 0))
+	var pass_by := Ride.new(_line([Vector2(-5, 1.5), Vector2(900, 1.5)]), Vector2.ZERO, near)
+	for i in 800:
+		pass_by.step()
+	_check(pass_by.near_misses == 1 and pass_by.collected.size() == 1, "near miss and shard count once")
+
+	var cloud := MapData.new()
+	cloud.clouds.append(Vector3(30, 0, 15))
+	var strokes := _line([Vector2(-5, 1.5), Vector2(900, 1.5)])
+	var slow := Ride.new(strokes, Vector2.ZERO, cloud)
+	var clean := Ride.new(strokes)
+	for i in 600:
+		slow.step()
+		clean.step()
+	_check(slow.velocity.x < clean.velocity.x - 3.0, "EMP cloud slows the ship")
+
+	var drop := _run_ride(Ride.new(_line([Vector2(-5, 60), Vector2(300, 60)])))
+	_check(drop.reason == "Landed too hard", "hard landing crashes (%s)" % drop.reason)
+
+	var nose := _run_ride(Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5)]) + _line([Vector2(30, 1.5), Vector2(30, -20)])))
+	_check(nose.reason == "Nose hit the track", "driving into a wall of track crashes (%s)" % nose.reason)
+
+	var flipped := Ride.new(_line([Vector2(-5, 4), Vector2(300, 4)]))
+	flipped.angle = PI
+	_run_ride(flipped)
+	_check(flipped.reason == "Landed on your nose or cockpit", "upside-down landing crashes (%s)" % flipped.reason)
+
+	var kink := Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5), Vector2(60, -15.8)]))
+	for i in 300:
+		kink.step()
+	_check(not kink.crashed, "a 30 degree kink is rideable (%s)" % kink.reason)
+
+	var fall := sqrt(2.0 * 13.5 / Config.GRAVITY)
+	var spinner := Ride.new(_line([Vector2(-5, 15), Vector2(900, 15)]))
+	spinner.spin = TAU / fall
+	for i in 300:
+		spinner.step()
+	_check(not spinner.crashed and spinner.flips == 1 and spinner.airs.size() == 1, "landed flip and big air both count (%d, %d, %s)" % [spinner.flips, spinner.airs.size(), spinner.reason])
