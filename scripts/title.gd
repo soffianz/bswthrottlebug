@@ -2,6 +2,14 @@ extends Control
 
 
 func _ready() -> void:
+	theme = UI.theme()
+	var orbit: Control = load("res://scripts/orbit.gd").new()
+	add_child(orbit)
+	orbit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	orbit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	move_child(orbit, 0)
+	# Sit the words and buttons below the rings.
+	$Box.anchor_top = 0.42
 	_style($Box/Title, Config.TITLE, Config.TITLE_FONT_SIZE, Config.TITLE_COLOUR)
 	_style($Box/Build, "Build %d" % BuildInfo.NUMBER, Config.BUILD_FONT_SIZE, Config.BUILD_COLOUR)
 	$Box.add_theme_constant_override("separation", Config.SPACING)
@@ -12,6 +20,7 @@ func _ready() -> void:
 	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	play.add_theme_font_size_override("font_size", Config.BUILD_FONT_SIZE)
 	play.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/game.tscn"))
+	UI.paint(play, Config.MINT)
 	$Box.add_child(play)
 	var hangar := play.duplicate(0) as Button
 	hangar.name = "Hangar"
@@ -19,6 +28,7 @@ func _ready() -> void:
 	hangar.pressed.connect(func() -> void:
 		Hangar.return_scene = "res://scenes/title.tscn"
 		get_tree().change_scene_to_file("res://scenes/hangar.tscn"))
+	UI.paint(hangar, Config.GOLD)
 	$Box.add_child(hangar)
 
 
@@ -26,3 +36,7 @@ func _style(label: Label, text: String, size: int, colour: Color) -> void:
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", colour)
+
+
+func _draw() -> void:
+	UI.grid(self)

@@ -4,8 +4,8 @@ class_name Config
 const TITLE := "Throttle Bug"
 const TITLE_FONT_SIZE := 130
 const BUILD_FONT_SIZE := 56
-const TITLE_COLOUR := Color(0.2, 0.95, 1.0)
-const BUILD_COLOUR := Color(1.0, 0.35, 0.8)
+const TITLE_COLOUR := Color("20f5c3")
+const BUILD_COLOUR := Color("587b75")
 const SPACING := 48
 
 # --- Physics (metres, seconds; y points down) ---
@@ -51,16 +51,16 @@ const ZOOM_HEIGHT := 60.0
 const ZOOM_EASE := 2.5
 
 # --- Look ---
-const PANEL_COLOUR := Color(0.08, 0.05, 0.16, 0.95)
+const PANEL_COLOUR := Color("071b17f2")
 const UI_FONT_SIZE := 40
 const BUTTON_HEIGHT := 130.0
 const TOP_MARGIN := 90.0
 const BOTTOM_MARGIN := 50.0
 const TRACK_WIDTH_PX := 7.0
 const GLOW_WIDTH_PX := 26.0
-const TRACK_COLOUR := Color(0.2, 0.95, 1.0)
+const TRACK_COLOUR := Color("20f5c3")
 const SHIP_COLOUR := Color(1.0, 0.35, 0.8)
-const GRID_COLOUR := Color(0.5, 0.4, 1.0, 0.16)
+const GRID_COLOUR := Color(0.14, 0.45, 0.4, 0.2)
 const FLOOR_COLOUR := Color(1.0, 0.25, 0.3)
 const GRID_SPACING := 20.0
 
@@ -160,3 +160,17 @@ const SHAPES := {
 	"beetle": [Vector2(1, 0.2), Vector2(0.8, 0.7), Vector2(-0.9, 0.7), Vector2(-1, 0.1), Vector2(-0.6, -0.6), Vector2(-0.1, -1.0), Vector2(0.4, -0.7), Vector2(0.6, -0.1)],
 }
 const TRAIL_POINTS := 24
+
+# --- Interface palette ---
+const BG_COLOUR := Color("050d0d")
+const CARD_COLOUR := Color("0d231fee")
+const TEXT_COLOUR := Color("e8fffb")
+const MUTED_COLOUR := Color("88aaa4")
+const MINT := Color("20f5c3")
+const BLUE := Color("4aaeff")
+const GOLD := Color("ffbf4a")
+const ROSE := Color("ff8ca9")
+const GREY := Color("536562")
+const CORNER := 18
+const BORDER := 3
+const BALANCE_FONT_SIZE := 90

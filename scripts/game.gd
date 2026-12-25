@@ -40,6 +40,7 @@ var _results_text: Label
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	theme = UI.theme()
 	profile = Profile.load_profile()
 	track.restore(save_path)
 	_load_map()
@@ -61,6 +62,7 @@ func _build_ui() -> void:
 	top.add_child(_status)
 	_hangar = _button(top, "Hangar", _to_hangar)
 	_hangar.size_flags_stretch_ratio = 0.35
+	UI.paint(_hangar, Config.GOLD)
 	_new_map = _button(top, "New map", _on_new_map)
 	_new_map.size_flags_stretch_ratio = 0.35
 
@@ -75,7 +77,7 @@ func _build_ui() -> void:
 	_clear = _button(actions, "Clear", _on_clear)
 	_button(actions, "Fit map", fit_map)
 	_tool_buttons[Tool.TEST] = _button(actions, "Test here", _set_tool.bind(Tool.TEST))
-	_button(actions, "LAUNCH", launch)
+	UI.paint(_button(actions, "LAUNCH", launch), Config.MINT)
 
 	_ride_bar = _bottom_box()
 	var row := _row(_ride_bar)
@@ -90,10 +92,9 @@ func _build_ui() -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_results = PanelContainer.new()
 	_results.custom_minimum_size.x = 900
-	var back := StyleBoxFlat.new()
+	var back := UI.box(Config.MINT)
 	back.bg_color = Config.PANEL_COLOUR
 	back.set_content_margin_all(30)
-	back.set_corner_radius_all(24)
 	_results.add_theme_stylebox_override("panel", back)
 	centre.add_child(_results)
 	var column := VBoxContainer.new()
@@ -102,7 +103,7 @@ func _build_ui() -> void:
 	_results_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_results_text.add_theme_font_size_override("font_size", Config.UI_FONT_SIZE)
 	column.add_child(_results_text)
-	_button(column, "Retry this map", _retry)
+	UI.paint(_button(column, "Retry this map", _retry), Config.MINT)
 	_button(column, "Edit drawing", edit)
 	_button(column, "New map", new_map)
 	_results.hide()
@@ -184,7 +185,8 @@ func canvas_rect() -> Rect2:
 func _set_tool(value: Tool) -> void:
 	tool = value
 	for key in _tool_buttons:
-		_tool_buttons[key].modulate = Config.SHIP_COLOUR if key == tool else Color.WHITE
+		UI.paint(_tool_buttons[key], Config.MINT if key == tool else Config.GREY,
+			Config.MINT if key == tool else Config.TEXT_COLOUR)
 	_status.text = "Tap the track to preview" if tool == Tool.TEST else "Draw your track"
 	_clear.text = "Clear"
 	_new_map.text = "New map"
