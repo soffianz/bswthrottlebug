@@ -30,6 +30,8 @@ static func load_profile() -> Profile:
 		for id in data.get("owned", []):
 			if not item(id).is_empty():
 				profile.owned[id] = true
+			# Refund parts that no longer exist. The next save drops them.
+			profile.credits += Config.RETIRED.get(id, 0)
 		var saved: Dictionary = data.get("equipped", {})
 		for slot in saved:
 			if profile.owned.has(saved[slot]) and item(saved[slot]).get("slot") == slot:

@@ -464,7 +464,7 @@ func _show_results() -> void:
 	var lines := [ride.reason, "",
 		"Distance (%d m)  %d" % [ride.distance, s.distance],
 		"Time survived  %d" % s.time,
-		"Finish bonus  %d" % s.finish,
+		"30 second bonus  %d" % s.finish,
 		"Big air (%d)  %d" % [ride.airs.size(), s.air],
 		"Flips (%d)  %d" % [ride.flips, s.flips],
 		"Near misses (%d)  %d" % [ride.near_misses, s.near],
@@ -566,4 +566,25 @@ func _ship(at: Vector2, angle: float) -> void:
 	for point in Config.SHAPES[profile.equipped.vehicle]:
 		shape.append(at + Vector2(point.x * half, point.y * r).rotated(angle))
 	draw_colored_polygon(shape, profile.colour())
+	_body(at, angle, half, r)
 	draw_circle(at + Vector2(half * 0.2, -r * 0.1).rotated(angle), r * 0.3, Color.WHITE)
+
+
+## Body cosmetics. Placeholder shapes until the artwork arrives.
+func _body(at: Vector2, angle: float, half: float, r: float) -> void:
+	var move := Transform2D(angle, at)
+	var px := 1.0 / _zoom
+	match profile.equipped.body:
+		"stripes":
+			for x in [-0.45, -0.2]:
+				draw_line(move * Vector2(half * x, -r * 0.3), move * Vector2(half * (x + 0.15), r * 0.6), Color.WHITE, 4.0 * px)
+		"antennae":
+			for x in [0.35, 0.6]:
+				var tip := move * Vector2(half * (x + 0.2), -r * 1.5)
+				draw_line(move * Vector2(half * x, -r * 0.2), tip, Color.WHITE, 3.0 * px)
+				draw_circle(tip, r * 0.18, Config.GOLD)
+		"spoiler":
+			draw_colored_polygon(move * PackedVector2Array([Vector2(-half * 0.7, -r * 0.3),
+				Vector2(-half * 1.2, -r * 1.3), Vector2(-half * 0.7, -r * 1.3)]), Color.WHITE)
+		"halo":
+			draw_arc(move * Vector2(half * 0.2, -r * 1.5), r * 0.55, 0.0, TAU, 20, Config.GOLD, 4.0 * px)

@@ -22,6 +22,9 @@ var flips := 0
 var near_misses := 0
 var collected := {} # shard index -> true
 var moving_steps := 0
+var bonus_earned := false
+var _anchor := Vector2.ZERO
+var _anchor_step := 0
 var _start_x := 0.0
 var _air_turn := 0.0
 var _close := {} # hazard id -> true while inside the near-miss margin
@@ -38,6 +41,7 @@ func _init(strokes: Array[PackedVector2Array], start := Config.LAUNCH_POINT, lay
 	stats = perks
 	velocity = Vector2(stats.launch_speed, 0)
 	position = start
+	_anchor = start
 	_start_x = start.x
 	map = layout if layout else MapData.new()
 	for stroke in strokes:
@@ -86,7 +90,6 @@ func step() -> void:
 	position += velocity * DT
 
 	var normal := Vector2.ZERO
-	var impact := 0.0
 	var cell := Vector2i((position / Config.GRID_CELL).floor())
 	var nearby: Array = _grid.get(cell, [])
 	# Nearest piece of track first: where two pieces join, taking them in list
@@ -107,7 +110,6 @@ func step() -> void:
 		var into := velocity.dot(n)
 		if into < 0.0:
 			velocity -= n * into
-			impact -= into
 		# Rolling off the tip of a line still bumps the ship but must not
 		# change its tilt, or a curved lip could never make it flip.
 		if not _ends.has(close):
@@ -117,13 +119,10 @@ func step() -> void:
 	if normal != Vector2.ZERO:
 		normal = normal.normalized()
 		var target := Vector2(-normal.y, normal.x).angle()
-		if not grounded() and not _land(impact, angle_difference(angle, target)):
+		if not grounded() and not _land(angle_difference(angle, target)):
 			return
 		_air_steps = 0
 		_air_turn = 0.0
-		# Armour weight changes how quickly the slope speeds the ship up.
-		var along := Vector2(-normal.y, normal.x)
-		velocity += along * along.y * Config.GRAVITY * DT * (stats.accel - 1.0)
 		var speed := maxf(0.0, velocity.length() - Config.ROLL_FRICTION * DT)
 		velocity = velocity.normalized() * minf(speed, top_speed())
 		var turn := angle_difference(angle, target) * Config.TILT_RESPONSE
@@ -145,17 +144,24 @@ func step() -> void:
 		return
 	elif position.y > Config.FLOOR_Y:
 		_crash("Fell off the map")
-	elif steps >= int(Config.RUN_SECONDS * Config.STEPS_PER_SECOND):
-		_finish("Full 30 seconds")
+	else:
+		_check_bonus_and_stuck()
+
+
+func _check_bonus_and_stuck() -> void:
+	if steps == int(Config.BONUS_SECONDS * Config.STEPS_PER_SECOND):
+		bonus_earned = velocity.length() > Config.MOVING_SPEED
+	if position.distance_to(_anchor) > Config.STUCK_RADIUS:
+		_anchor = position
+		_anchor_step = steps
+	elif steps - _anchor_step >= int(Config.STUCK_SECONDS * Config.STEPS_PER_SECOND):
+		_finish("Ship stopped")
 
 
 ## Judges a touchdown. Air tricks only count if the ship survives it.
-func _land(impact: float, tilt: float) -> bool:
+func _land(tilt: float) -> bool:
 	if absf(tilt) > Config.LANDING_MAX_ANGLE:
 		_crash("Landed on your nose or cockpit")
-		return false
-	if impact > stats.landing:
-		_crash("Landed too hard")
 		return false
 	var seconds := _air_steps * DT
 	if seconds > Config.BIG_AIR_SECONDS:
@@ -206,7 +212,7 @@ func _pass_hazard(id: int, gap: float) -> bool:
 
 
 func score() -> Dictionary:
-	return Score.tally(distance, moving_steps * DT, reason == "Full 30 seconds" and velocity.length() > Config.MOVING_SPEED, airs, flips, near_misses, collected.size())
+	return Score.tally(distance, moving_steps * DT, bonus_earned, airs, flips, near_misses, collected.size())
 
 
 func _crash(why: String) -> void:

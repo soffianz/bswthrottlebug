@@ -10,7 +10,11 @@ const SPACING := 48
 
 # --- Physics (metres, seconds; y points down) ---
 const STEPS_PER_SECOND := 120
-const RUN_SECONDS := 30.0
+# Runs have no time limit. Still moving at this time earns the bonus once.
+const BONUS_SECONDS := 30.0
+# A ship that stays within this radius for this long has stopped.
+const STUCK_RADIUS := 2.0
+const STUCK_SECONDS := 3.0
 const GRAVITY := 20.0
 const TOP_SPEED := 40.0
 const AIR_SPEED_FACTOR := 1.5
@@ -24,8 +28,8 @@ const SPIN_RESPONSE := 0.05
 const GRID_CELL := 10.0
 
 # --- Map ---
-const LAUNCH_POINT := Vector2(0, 0)
-const MAP_MIN := Vector2(-60, -200)
+const LAUNCH_POINT := Vector2(0, -100)
+const MAP_MIN := Vector2(-60, -300)
 const FLOOR_Y := 300.0
 const MAP_MAX_X := 1500.0
 
@@ -68,7 +72,6 @@ const GRID_SPACING := 20.0
 const HULL_NOSE := Vector2(2.0, -0.2)
 const HULL_COCKPIT := Vector2(0.5, -0.9)
 const LANDING_MAX_ANGLE := 1.22 # radians away from the track, about 70 degrees
-const LANDING_STRENGTH := 25.0 # m/s straight into the track
 const HIT_RADIUS := 1.2
 
 # --- Map objects ---
@@ -109,11 +112,10 @@ const SHARD_COLOUR := Color(1.0, 0.9, 0.3)
 
 # --- Hangar ---
 const PROFILE_PATH := "user://profile.dat"
-const SLOTS := ["thrusters", "armour", "wings", "vehicle", "colour", "trail", "glow"]
-const SLOT_NAMES := {"thrusters": "Thrusters", "armour": "Armour", "wings": "Wings",
+const SLOTS := ["thrusters", "body", "wings", "vehicle", "colour", "trail", "glow"]
+const SLOT_NAMES := {"thrusters": "Thrusters", "body": "Body", "wings": "Wings",
 	"vehicle": "Vehicles", "colour": "Neon colours", "trail": "Engine trails", "glow": "Track glow"}
-const DEFAULT_STATS := {"top_speed": TOP_SPEED, "launch_speed": LAUNCH_SPEED,
-	"accel": 1.0, "landing": LANDING_STRENGTH, "air_gravity": 1.0, "speed_factor": 1.0}
+const DEFAULT_STATS := {"top_speed": TOP_SPEED, "launch_speed": LAUNCH_SPEED, "air_gravity": 1.0, "speed_factor": 1.0}
 ## The first item in each slot is free and equipped from the start.
 const ITEMS := [
 	{"id": "stock", "slot": "thrusters", "name": "Stock", "price": 0, "note": "Top speed 40 m/s"},
@@ -121,11 +123,11 @@ const ITEMS := [
 		"stats": {"top_speed": 44.0, "launch_speed": 24.0}},
 	{"id": "ion", "slot": "thrusters", "name": "Ion", "price": 900, "note": "Top speed 48, fastest launch",
 		"stats": {"top_speed": 48.0, "launch_speed": 28.0}},
-	{"id": "standard", "slot": "armour", "name": "Standard", "price": 0, "note": "Normal weight and strength"},
-	{"id": "light", "slot": "armour", "name": "Light", "price": 300, "note": "+10% acceleration, fragile landings",
-		"stats": {"accel": 1.1, "landing": 20.0}},
-	{"id": "heavy", "slot": "armour", "name": "Heavy", "price": 900, "note": "-10% acceleration, tough landings",
-		"stats": {"accel": 0.9, "landing": 36.0}},
+	{"id": "plain", "slot": "body", "name": "Plain", "price": 0},
+	{"id": "stripes", "slot": "body", "name": "Racing stripes", "price": 300},
+	{"id": "antennae", "slot": "body", "name": "Antennae", "price": 300},
+	{"id": "spoiler", "slot": "body", "name": "Spoiler", "price": 300},
+	{"id": "halo", "slot": "body", "name": "Halo", "price": 300},
 	{"id": "nowings", "slot": "wings", "name": "None", "price": 0, "note": "No change"},
 	{"id": "stub", "slot": "wings", "name": "Stub", "price": 300, "note": "-10% air gravity, -3% top speed",
 		"stats": {"air_gravity": 0.9, "speed_factor": 0.97}},
@@ -160,6 +162,8 @@ const SHAPES := {
 	"beetle": [Vector2(1, 0.2), Vector2(0.8, 0.7), Vector2(-0.9, 0.7), Vector2(-1, 0.1), Vector2(-0.6, -0.6), Vector2(-0.1, -1.0), Vector2(0.4, -0.7), Vector2(0.6, -0.1)],
 }
 const TRAIL_POINTS := 24
+## Removed parts and what they cost, so old saves get their credits back.
+const RETIRED := {"light": 300, "heavy": 900}
 
 # --- Interface palette ---
 const BG_COLOUR := Color("050d0d")

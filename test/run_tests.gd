@@ -42,7 +42,7 @@ func _line(points: Array) -> Array[PackedVector2Array]:
 
 
 func _run_ride(ride: Ride) -> Ride:
-	while not ride.finished:
+	while not ride.finished and ride.steps < 36000:
 		ride.step()
 	return ride
 
@@ -71,38 +71,43 @@ func _test_ride() -> void:
 	for i in 200:
 		wavy.append(Vector2(i * 4.0 - 8.0, 3.0 + i * 0.5 + sin(i * 0.3) * 4.0))
 	var strokes := _line(Array(wavy))
-	var first := _run_ride(Ride.new(strokes))
+	var first := _run_ride(Ride.new(strokes, Vector2.ZERO))
 	var same := 0
 	for i in 100:
-		var again := _run_ride(Ride.new(strokes))
+		var again := _run_ride(Ride.new(strokes, Vector2.ZERO))
 		if again.position == first.position and again.velocity == first.velocity and again.angle == first.angle and again.steps == first.steps and again.distance == first.distance:
 			same += 1
 	_check(same == 100, "same drawing gives the same result %d/100" % same)
 	_check(first.distance > 100.0, "ship travels down a wavy slope (%d m)" % int(first.distance))
 
-	var nothing := _run_ride(Ride.new([]))
+	var nothing := _run_ride(Ride.new([], Vector2.ZERO))
 	_check(nothing.crashed and nothing.reason == "Fell off the map", "no track means falling off")
 
-	var ramp := Ride.new(_line([Vector2(-5, -1), Vector2(1500, 752)]))
+	var ramp := Ride.new(_line([Vector2(-5, -1), Vector2(1500, 752)]), Vector2.ZERO)
 	var fastest := 0.0
 	while not ramp.finished and ramp.position.y < 250.0:
 		ramp.step()
 		fastest = maxf(fastest, ramp.velocity.length())
 	_check(absf(fastest - Config.TOP_SPEED) < 0.01, "ramp reaches top speed and no more (%.2f)" % fastest)
 
-	var flat := Ride.new(_line([Vector2(-5, 1.5), Vector2(1500, 1.5)]))
+	var flat := Ride.new(_line([Vector2(-5, 1.5), Vector2(1500, 1.5)]), Vector2.ZERO)
 	for i in 1200:
 		flat.step()
 	_check(absf(flat.velocity.x - (Config.LAUNCH_SPEED - Config.ROLL_FRICTION * 10.0)) < 0.2, "slows gradually on flat (%.2f)" % flat.velocity.x)
 	_check(flat.grounded() and absf(flat.position.y) < 0.1, "stays on the track")
 	_run_ride(flat)
-	_check(flat.reason == "Full 30 seconds" and flat.steps == 3600, "run ends at 30 seconds")
+	_check(flat.reason == "Ship stopped", "a stopped ship ends itself (%d steps)" % flat.steps)
+	var long := Ride.new(_line([Vector2(-5, 1.5), Vector2(1500, 77)]), Vector2.ZERO)
+	for i in 4200:
+		long.step()
+	_check(not long.finished, "no time limit (%s)" % long.reason)
+	_check(long.bonus_earned and long.score().finish == Config.FINISH_BONUS, "30 second bonus is kept")
 
 	var lip := PackedVector2Array([Vector2(-5, 1.5), Vector2(20, 1.5)])
 	for i in range(1, 9):
 		var a := i * 0.1
 		lip.append(Vector2(20 + sin(a) * 15.0, 1.5 - (1.0 - cos(a)) * 15.0))
-	var jump := Ride.new(_line(Array(lip)))
+	var jump := Ride.new(_line(Array(lip)), Vector2.ZERO)
 	for i in 240:
 		jump.step()
 	var angle := jump.angle
@@ -178,7 +183,7 @@ func _test_maps() -> void:
 		var map := MapData.generate(number)
 		var boxes := map.bounds()
 		for i in boxes.size():
-			if Vector2.ZERO.distance_to(Vector2.ZERO.clamp(boxes[i].position, boxes[i].end)) <= Config.SAFE_RADIUS:
+			if Config.LAUNCH_POINT.distance_to(Config.LAUNCH_POINT.clamp(boxes[i].position, boxes[i].end)) <= Config.SAFE_RADIUS:
 				safe = false
 			for j in range(i + 1, boxes.size()):
 				if boxes[i].grow(Config.OBSTACLE_GAP - 0.01).intersects(boxes[j]):
@@ -222,30 +227,30 @@ func _test_crashes() -> void:
 	cloud.clouds.append(Vector3(30, 0, 15))
 	var strokes := _line([Vector2(-5, 1.5), Vector2(900, 1.5)])
 	var slow := Ride.new(strokes, Vector2.ZERO, cloud)
-	var clean := Ride.new(strokes)
+	var clean := Ride.new(strokes, Vector2.ZERO)
 	for i in 600:
 		slow.step()
 		clean.step()
 	_check(slow.velocity.x < clean.velocity.x - 3.0, "EMP cloud slows the ship")
 
-	var drop := _run_ride(Ride.new(_line([Vector2(-5, 60), Vector2(300, 60)])))
-	_check(drop.reason == "Landed too hard", "hard landing crashes (%s)" % drop.reason)
+	var drop := _run_ride(Ride.new(_line([Vector2(-5, 60), Vector2(300, 60)]), Vector2.ZERO))
+	_check(drop.reason != "Landed too hard" and not drop.crashed, "no fall damage (%s)" % drop.reason)
 
-	var nose := _run_ride(Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5)]) + _line([Vector2(30, 1.5), Vector2(30, -20)])))
+	var nose := _run_ride(Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5)]) + _line([Vector2(30, 1.5), Vector2(30, -20)]), Vector2.ZERO))
 	_check(nose.reason == "Nose hit the track", "driving into a wall of track crashes (%s)" % nose.reason)
 
-	var flipped := Ride.new(_line([Vector2(-5, 4), Vector2(300, 4)]))
+	var flipped := Ride.new(_line([Vector2(-5, 4), Vector2(300, 4)]), Vector2.ZERO)
 	flipped.angle = PI
 	_run_ride(flipped)
 	_check(flipped.reason == "Landed on your nose or cockpit", "upside-down landing crashes (%s)" % flipped.reason)
 
-	var kink := Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5), Vector2(60, -15.8)]))
+	var kink := Ride.new(_line([Vector2(-5, 1.5), Vector2(30, 1.5), Vector2(60, -15.8)]), Vector2.ZERO)
 	for i in 300:
 		kink.step()
 	_check(not kink.crashed, "a 30 degree kink is rideable (%s)" % kink.reason)
 
 	var fall := sqrt(2.0 * 13.5 / Config.GRAVITY)
-	var spinner := Ride.new(_line([Vector2(-5, 15), Vector2(900, 15)]))
+	var spinner := Ride.new(_line([Vector2(-5, 15), Vector2(900, 15)]), Vector2.ZERO)
 	spinner.spin = TAU / fall
 	for i in 300:
 		spinner.step()
@@ -269,25 +274,22 @@ func _test_hangar() -> void:
 	_check(is_equal_approx(stats.top_speed, 44.0) and is_equal_approx(stats.air_gravity, 0.8), "perks change the ride")
 
 	var flat := _line([Vector2(-5, 1.5), Vector2(900, 1.5)])
-	var slope := _line([Vector2(-5, -1), Vector2(900, 180)])
-	var speeds := {}
-	for id in ["standard", "light", "heavy"]:
-		var perks := Config.DEFAULT_STATS.duplicate()
-		perks.merge(Profile.item(id).get("stats", {}), true)
-		var ride := Ride.new(slope, Vector2.ZERO, null, perks)
-		for i in 240:
-			ride.step()
-		speeds[id] = ride.velocity.length()
-		var drop := _run_ride(Ride.new(_line([Vector2(-5, 13), Vector2(900, 13)]), Vector2.ZERO, null, perks))
-		_check(drop.crashed == (id == "light"), "%s armour on a 21 m/s landing (%s)" % [id, drop.reason])
 	var drift := 0.0
 	for i in 20:
-		var shifted := Ride.new(_line([Vector2(-5.0 - i * 0.1, 13), Vector2(900, 13)]))
+		var shifted := Ride.new(_line([Vector2(-5.0 - i * 0.1, 13), Vector2(900, 13)]), Vector2.ZERO)
 		for n in 200:
 			shifted.step()
 		drift = maxf(drift, absf(shifted.velocity.x - Config.LAUNCH_SPEED))
 	_check(drift < 1.0, "landing on a join adds no speed (%.2f)" % drift)
-	_check(speeds.light > speeds.standard and speeds.standard > speeds.heavy, "armour changes acceleration")
+	var file := FileAccess.open(Profile.path, FileAccess.WRITE)
+	file.store_var({"credits": 10, "owned": ["heavy", "light", "lime"], "equipped": {"armour": "heavy"}})
+	file.close()
+	var old := Profile.load_profile()
+	_check(old.credits == 1210 and old.equipped.body == "plain" and not old.equipped.has("armour"), "armour is refunded")
+	old.save()
+	_check(Profile.load_profile().credits == 1210, "refunded only once")
+	DirAccess.remove_absolute(Profile.path)
+	Profile.load_profile().earn(300)
 	_check(Ride.new(flat, Vector2.ZERO, null, stats).velocity.x == 24.0, "faster launch")
 
 	var hangar: Control = load("res://scenes/hangar.tscn").instantiate()
