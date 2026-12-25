@@ -193,10 +193,11 @@ const BODY_ART := {
 	"spoiler": "res://art/body/body_spoiler.png",
 	"halo": "res://art/body/body_halo.png",
 }
-## icon_stub.png shows a turret, which is not in the game, so it is not listed.
+## Keyed by item id.
 const ICON_ART := {
 	"pulse": "res://art/icons/icon_pulse.png",
 	"ion": "res://art/icons/icon_ion.png",
+	"stub": "res://art/icons/icon_stub.png",
 	"glider": "res://art/icons/icon_glider.png",
 }
 ## Sprite size. Looks only: the hitbox does not change.
