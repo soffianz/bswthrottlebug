@@ -27,6 +27,7 @@ func _run() -> void:
 	screen.queue_free()
 	await _test_game()
 	await _test_hangar()
+	_test_art()
 	print("FAILED: %d" % _failures if _failures else "ALL PASSED")
 	quit(1 if _failures else 0)
 
@@ -299,3 +300,30 @@ func _test_hangar() -> void:
 	_check(not hangar.profile.owned.has("lime"), "first tap only asks")
 	hangar._choose("lime")
 	_check(hangar.profile.equipped.colour == "lime" and hangar.profile.credits == 150, "second tap buys")
+
+
+func _test_art() -> void:
+	DirAccess.remove_absolute(Profile.path)
+	_check(Profile.load_profile().equipped.vehicle == "beetle", "Aero Beetle is the default")
+	var missing := 0
+	for set_of_art: Dictionary in [Config.VEHICLE_ART, Config.BODY_ART, Config.ICON_ART]:
+		for path in set_of_art.values():
+			if load(path) == null:
+				missing += 1
+	for layer in Config.BACKGROUNDS:
+		if load(layer.file) == null:
+			missing += 1
+	_check(missing == 0, "every listed picture loads")
+	for entry in Config.ITEMS:
+		if entry.slot == "vehicle":
+			_check(Config.VEHICLE_ART.has(entry.id) and Config.BODY_ANCHORS[entry.id].size() == Config.BODY_ART.size(), "%s has art and anchors" % entry.name)
+	var file := FileAccess.open(Profile.path, FileAccess.WRITE)
+	file.store_var({"credits": 5, "owned": ["scout", "beetle"], "equipped": {"vehicle": "scout"}})
+	file.close()
+	var old := Profile.load_profile()
+	_check(old.equipped.vehicle == "beetle" and old.owned.has("scout"), "a bought beetle carries over")
+	file = FileAccess.open(Profile.path, FileAccess.WRITE)
+	file.store_var({"credits": 5, "owned": ["scout"], "equipped": {"vehicle": "scout"}})
+	file.close()
+	var starter := Profile.load_profile()
+	_check(starter.equipped.vehicle == "beetle" and not starter.owned.has("scout"), "old starter is not a free Explorer")

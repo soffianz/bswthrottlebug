@@ -3,6 +3,10 @@ extends Control
 
 func _ready() -> void:
 	theme = UI.theme()
+	if Config.USE_ART:
+		var backdrop: Control = load("res://scripts/backdrop.gd").new()
+		add_child(backdrop)
+		move_child(backdrop, 0)
 	var orbit: Control = load("res://scripts/orbit.gd").new()
 	add_child(orbit)
 	orbit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -36,7 +40,10 @@ func _style(label: Label, text: String, size: int, colour: Color) -> void:
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", colour)
+	label.add_theme_color_override("font_outline_color", Config.BG_COLOUR)
+	label.add_theme_constant_override("outline_size", 20)
 
 
 func _draw() -> void:
-	UI.grid(self)
+	if not Config.USE_ART:
+		UI.grid(self)

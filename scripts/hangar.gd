@@ -70,6 +70,17 @@ func _card(parent: Node, entry: Dictionary, accent: Color) -> void:
 	parent.add_child(card)
 	var row := HBoxContainer.new()
 	card.add_child(row)
+	var art := ""
+	if Config.USE_ART:
+		for set_of_art: Dictionary in [Config.ICON_ART, Config.VEHICLE_ART, Config.BODY_ART]:
+			art = set_of_art.get(entry.id, art)
+	if art:
+		var picture := TextureRect.new()
+		picture.texture = load(art)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.custom_minimum_size = Vector2(190, 150)
+		row.add_child(picture)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER

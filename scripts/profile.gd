@@ -27,12 +27,22 @@ static func load_profile() -> Profile:
 		data = FileAccess.open(path, FileAccess.READ).get_var()
 	if data is Dictionary:
 		profile.credits = int(data.get("credits", 0))
-		for id in data.get("owned", []):
+		var old := int(data.get("version", 1)) < 2
+		var had: Array = data.get("owned", [])
+		for id in had:
+			# The free starter changed from scout to beetle. A beetle that was
+			# paid for becomes the vehicle now at its price.
+			if old and id == "scout":
+				continue
+			if old and id == "beetle":
+				profile.owned["scout"] = true
 			if not item(id).is_empty():
 				profile.owned[id] = true
 			# Refund parts that no longer exist. The next save drops them.
 			profile.credits += Config.RETIRED.get(id, 0)
 		var saved: Dictionary = data.get("equipped", {})
+		if old and saved.get("vehicle") == "scout":
+			saved.erase("vehicle") # the old starter; the beetle takes over
 		for slot in saved:
 			if profile.owned.has(saved[slot]) and item(saved[slot]).get("slot") == slot:
 				profile.equipped[slot] = saved[slot]
@@ -44,7 +54,7 @@ func save() -> void:
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if not file:
 		return
-	file.store_var({"credits": credits, "owned": owned.keys(), "equipped": equipped})
+	file.store_var({"version": 2, "credits": credits, "owned": owned.keys(), "equipped": equipped})
 	file.close()
 	DirAccess.rename_absolute(path + ".tmp", path)
 

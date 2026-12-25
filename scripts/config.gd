@@ -5,7 +5,7 @@ const TITLE := "Throttle Bug"
 const TITLE_FONT_SIZE := 130
 const BUILD_FONT_SIZE := 56
 const TITLE_COLOUR := Color("20f5c3")
-const BUILD_COLOUR := Color("587b75")
+const BUILD_COLOUR := Color("e8fffb")
 const SPACING := 48
 
 # --- Physics (metres, seconds; y points down) ---
@@ -64,7 +64,7 @@ const TRACK_WIDTH_PX := 7.0
 const GLOW_WIDTH_PX := 26.0
 const TRACK_COLOUR := Color("20f5c3")
 const SHIP_COLOUR := Color(1.0, 0.35, 0.8)
-const GRID_COLOUR := Color(0.14, 0.45, 0.4, 0.2)
+const GRID_COLOUR := Color(0.6, 0.7, 1.0, 0.07)
 const FLOOR_COLOUR := Color(1.0, 0.25, 0.3)
 const GRID_SPACING := 20.0
 
@@ -114,14 +114,14 @@ const SHARD_COLOUR := Color(1.0, 0.9, 0.3)
 const PROFILE_PATH := "user://profile.dat"
 const SLOTS := ["thrusters", "body", "wings", "vehicle", "colour", "trail", "glow"]
 const SLOT_NAMES := {"thrusters": "Thrusters", "body": "Body", "wings": "Wings",
-	"vehicle": "Vehicles", "colour": "Neon colours", "trail": "Engine trails", "glow": "Track glow"}
+	"vehicle": "Vehicles", "colour": "Trail colours", "trail": "Engine trails", "glow": "Track glow"}
 const DEFAULT_STATS := {"top_speed": TOP_SPEED, "launch_speed": LAUNCH_SPEED, "air_gravity": 1.0, "speed_factor": 1.0}
 ## The first item in each slot is free and equipped from the start.
 const ITEMS := [
 	{"id": "stock", "slot": "thrusters", "name": "Stock", "price": 0, "note": "Top speed 40 m/s"},
-	{"id": "pulse", "slot": "thrusters", "name": "Pulse", "price": 300, "note": "Top speed 44, faster launch",
+	{"id": "pulse", "slot": "thrusters", "name": "Pulse Core", "price": 300, "note": "Top speed 44, faster launch",
 		"stats": {"top_speed": 44.0, "launch_speed": 24.0}},
-	{"id": "ion", "slot": "thrusters", "name": "Ion", "price": 900, "note": "Top speed 48, fastest launch",
+	{"id": "ion", "slot": "thrusters", "name": "Ion Reactor", "price": 900, "note": "Top speed 48, fastest launch",
 		"stats": {"top_speed": 48.0, "launch_speed": 28.0}},
 	{"id": "plain", "slot": "body", "name": "Plain", "price": 0},
 	{"id": "stripes", "slot": "body", "name": "Racing stripes", "price": 300},
@@ -131,12 +131,12 @@ const ITEMS := [
 	{"id": "nowings", "slot": "wings", "name": "None", "price": 0, "note": "No change"},
 	{"id": "stub", "slot": "wings", "name": "Stub", "price": 300, "note": "-10% air gravity, -3% top speed",
 		"stats": {"air_gravity": 0.9, "speed_factor": 0.97}},
-	{"id": "glider", "slot": "wings", "name": "Glider", "price": 900, "note": "-20% air gravity, -6% top speed",
+	{"id": "glider", "slot": "wings", "name": "Energy Glider", "price": 900, "note": "-20% air gravity, -6% top speed",
 		"stats": {"air_gravity": 0.8, "speed_factor": 0.94}},
-	{"id": "scout", "slot": "vehicle", "name": "Scout ship", "price": 0},
-	{"id": "hoverbike", "slot": "vehicle", "name": "Hoverbike", "price": 1500},
-	{"id": "hauler", "slot": "vehicle", "name": "Cargo hauler", "price": 2500},
-	{"id": "beetle", "slot": "vehicle", "name": "Beetle", "price": 4000},
+	{"id": "beetle", "slot": "vehicle", "name": "Aero Beetle", "price": 0},
+	{"id": "hoverbike", "slot": "vehicle", "name": "Pulse Rider", "price": 1500},
+	{"id": "hauler", "slot": "vehicle", "name": "Cargo Hauler", "price": 2500},
+	{"id": "scout", "slot": "vehicle", "name": "Aero Explorer", "price": 4000},
 	{"id": "pink", "slot": "colour", "name": "Pink", "price": 0, "colour": Color(1.0, 0.35, 0.8)},
 	{"id": "lime", "slot": "colour", "name": "Lime", "price": 150, "colour": Color(0.6, 1.0, 0.2)},
 	{"id": "amber", "slot": "colour", "name": "Amber", "price": 150, "colour": Color(1.0, 0.7, 0.1)},
@@ -178,3 +178,47 @@ const GREY := Color("536562")
 const CORNER := 18
 const BORDER := 3
 const BALANCE_FONT_SIZE := 90
+
+# --- Artwork ---
+const USE_ART := true # false brings back the plain placeholder shapes
+const VEHICLE_ART := {
+	"beetle": "res://art/vehicles/aero_beetle.png",
+	"scout": "res://art/vehicles/aero_explorer.png",
+	"hoverbike": "res://art/vehicles/pulse_rider.png",
+	"hauler": "res://art/vehicles/cargo_hauler.png",
+}
+const BODY_ART := {
+	"stripes": "res://art/body/body_stripes.png",
+	"antennae": "res://art/body/body_antennae.png",
+	"spoiler": "res://art/body/body_spoiler.png",
+	"halo": "res://art/body/body_halo.png",
+}
+## icon_stub.png shows a turret, which is not in the game, so it is not listed.
+const ICON_ART := {
+	"pulse": "res://art/icons/icon_pulse.png",
+	"ion": "res://art/icons/icon_ion.png",
+	"glider": "res://art/icons/icon_glider.png",
+}
+## Sprite size. Looks only: the hitbox does not change.
+const SPRITE_WIDTH_M := 9.0 # the whole 1024 px canvas, engine flame included
+const SPRITE_MIN_PX := 160.0
+const SPRITE_PIVOT_X := 590.0 # canvas pixel that sits on the ship's centre
+## Where each overlay goes, in vehicle canvas pixels: x, y, width. Stripes and
+## halo are centred there; antennae and spoiler stand on it.
+const BODY_ANCHORS := {
+	"beetle": {"stripes": Vector3(520, 265, 170), "antennae": Vector3(720, 215, 200), "spoiler": Vector3(330, 310, 260), "halo": Vector3(790, 75, 250)},
+	"scout": {"stripes": Vector3(440, 390, 150), "antennae": Vector3(690, 165, 190), "spoiler": Vector3(230, 260, 250), "halo": Vector3(800, 85, 250)},
+	"hoverbike": {"stripes": Vector3(480, 315, 130), "antennae": Vector3(650, 210, 180), "spoiler": Vector3(180, 185, 240), "halo": Vector3(780, 55, 240)},
+	"hauler": {"stripes": Vector3(390, 250, 200), "antennae": Vector3(790, 150, 190), "spoiler": Vector3(230, 135, 260), "halo": Vector3(830, 70, 250)},
+}
+## Background layers: file, even scale, scroll speed, where its bottom sits
+## (share of screen height), and how far it may drift up or down in pixels.
+const BACKGROUNDS := [
+	{"file": "res://art/background/bg_far.png", "scroll": 0.2, "scale": 0.0, "bottom": 1.0, "up": 0.0, "down": 0.0},
+	{"file": "res://art/background/bg_middle.png", "scroll": 0.5, "scale": 1.5, "content_bottom": 835.0, "bottom": 0.74,
+		# The file has a checkerboard painted under the city; fade out above it.
+		"fade_from": 680.0, "fade_to": 728.0, "up": 90.0, "down": 90.0},
+	{"file": "res://art/background/bg_near.png", "scroll": 1.0, "scale": 1.4, "bottom": 1.0, "up": 0.0, "down": 220.0},
+]
+const BACKGROUND_PX_PER_M := 8.0
+const BACKGROUND_DIM := Color(0.72, 0.72, 0.78)

@@ -14,6 +14,7 @@ var map: MapData
 var profile: Profile
 var _banked := true
 var _trail := PackedVector2Array()
+var _backdrop: Control
 
 var _camera := Config.LAUNCH_POINT + Config.DRAW_OFFSET
 var _zoom := Config.DRAW_ZOOM
@@ -44,6 +45,9 @@ func _ready() -> void:
 	profile = Profile.load_profile()
 	track.restore(save_path)
 	_load_map()
+	if Config.USE_ART:
+		_backdrop = load("res://scripts/backdrop.gd").new()
+		add_child(_backdrop)
 	_build_ui()
 	_set_tool(Tool.PENCIL)
 
@@ -478,6 +482,8 @@ func _show_results() -> void:
 # --- Drawing the world ---
 
 func _draw() -> void:
+	if _backdrop:
+		_backdrop.scroll = _camera - Config.LAUNCH_POINT
 	draw_set_transform(_anchor() - _camera * _zoom, 0.0, Vector2(_zoom, _zoom))
 	var px := 1.0 / _zoom
 	var low := to_world(Vector2.ZERO)
@@ -560,6 +566,13 @@ func _engine_trail(px: float) -> void:
 
 
 func _ship(at: Vector2, angle: float) -> void:
+	if Config.USE_ART:
+		# Never shrinks below a size you can see when zoomed out.
+		var width := maxf(Config.SPRITE_WIDTH_M, Config.SPRITE_MIN_PX / _zoom)
+		draw_set_transform(_anchor() + (at - _camera) * _zoom, angle, Vector2(_zoom, _zoom))
+		ShipArt.draw(self, profile.equipped.vehicle, profile.equipped.body, width)
+		draw_set_transform(_anchor() - _camera * _zoom, 0.0, Vector2(_zoom, _zoom))
+		return
 	var half := Config.SHIP_LENGTH / 2.0
 	var r := Config.SHIP_RADIUS
 	var shape := PackedVector2Array()
