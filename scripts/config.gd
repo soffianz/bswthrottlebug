@@ -223,3 +223,20 @@ const BACKGROUNDS := [
 ]
 const BACKGROUND_PX_PER_M := 8.0
 const BACKGROUND_DIM := Color(0.72, 0.72, 0.78)
+const OBJECT_ART := {
+	"firewall": "res://art/objects/firewall.png",
+	"drone": "res://art/objects/drone.png",
+	"cloud": "res://art/objects/emp_cloud.png",
+	"shard": "res://art/objects/data_shard.png",
+}
+## Sizes are looks only; hit areas stay as they were.
+const DRONE_WIDTH_M := 6.0
+const DRONE_MIN_PX := 64.0
+const SHARD_HEIGHT_M := 5.2
+const SHARD_MIN_PX := 34.0
+const CLOUD_ALPHA := 0.8
+
+# --- Title screen (shares of screen height, taken from the mock-up) ---
+const HEADER_ART := "res://art/menu/header.png"
+const TITLE_BOX_TOP := 0.66
+const TITLE_CITY_BOTTOM := 0.84

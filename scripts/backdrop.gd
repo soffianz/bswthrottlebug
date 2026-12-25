@@ -8,6 +8,7 @@ var scroll := Vector2.ZERO: # metres the camera is from the launch point
 			scroll = value
 			queue_redraw()
 
+var city_bottom := 0.0 # overrides where the middle layer sits, if set
 var _textures: Array[Texture2D] = []
 
 
@@ -28,7 +29,8 @@ func _draw() -> void:
 		var area := texture.get_size() * factor
 		var base: float = layer.get("content_bottom", texture.get_height()) * factor
 		var drift := clampf(-scroll.y * Config.BACKGROUND_PX_PER_M * layer.scroll * 0.2, -layer.up, layer.down)
-		var y: float = size.y * layer.bottom - base + drift
+		var bottom: float = city_bottom if city_bottom > 0.0 and layer.has("content_bottom") else layer.bottom
+		var y: float = size.y * bottom - base + drift
 		var x := -fposmod(scroll.x * Config.BACKGROUND_PX_PER_M * layer.scroll, area.x * 2.0)
 		var copy := 0
 		while x < size.x:

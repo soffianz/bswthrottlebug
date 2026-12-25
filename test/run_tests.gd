@@ -306,7 +306,7 @@ func _test_art() -> void:
 	DirAccess.remove_absolute(Profile.path)
 	_check(Profile.load_profile().equipped.vehicle == "beetle", "Aero Beetle is the default")
 	var missing := 0
-	for set_of_art: Dictionary in [Config.VEHICLE_ART, Config.BODY_ART, Config.ICON_ART]:
+	for set_of_art: Dictionary in [Config.VEHICLE_ART, Config.BODY_ART, Config.ICON_ART, Config.OBJECT_ART]:
 		for path in set_of_art.values():
 			if load(path) == null:
 				missing += 1

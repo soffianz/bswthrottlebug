@@ -516,6 +516,20 @@ func _draw() -> void:
 
 func _objects(px: float) -> void:
 	var time := ride.time() if mode == Mode.RIDE else 0.0
+	if Config.USE_ART:
+		for cloud in map.clouds:
+			_sprite("cloud", Vector2(cloud.x, cloud.y), cloud.z * 2.0, Config.CLOUD_ALPHA)
+		for wall in map.walls:
+			_firewall(wall)
+		for drone in map.drones:
+			draw_dashed_line(drone.a, drone.b, Color(Config.DRONE_COLOUR, 0.5), 3.0 * px, 12.0 * px)
+			_sprite("drone", MapData.drone_position(drone, time), maxf(Config.DRONE_WIDTH_M, Config.DRONE_MIN_PX * px))
+		var tall := maxf(Config.SHARD_HEIGHT_M, Config.SHARD_MIN_PX * px)
+		var share := ShipArt.used_share(Config.OBJECT_ART.shard)
+		for i in map.shards.size():
+			if mode != Mode.RIDE or not ride.collected.has(i):
+				_sprite("shard", map.shards[i], tall * share.size.x / share.size.y)
+		return
 	for cloud in map.clouds:
 		draw_circle(Vector2(cloud.x, cloud.y), cloud.z, Config.CLOUD_COLOUR)
 	for wall in map.walls:
@@ -531,6 +545,37 @@ func _objects(px: float) -> void:
 		var at := map.shards[i]
 		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -size_m), at + Vector2(size_m * 0.7, 0),
 			at + Vector2(0, size_m), at + Vector2(-size_m * 0.7, 0)]), Config.SHARD_COLOUR)
+
+
+## Draws a picture's visible part, centred, at this width without stretching.
+func _sprite(kind: String, at: Vector2, width: float, alpha := 1.0) -> void:
+	var path: String = Config.OBJECT_ART[kind]
+	var texture := ShipArt.texture_of(path)
+	var share := ShipArt.used_share(path)
+	var source := Rect2(share.position * texture.get_size(), share.size * texture.get_size())
+	var size := Vector2(width, width * source.size.y / source.size.x)
+	draw_texture_rect_region(texture, Rect2(at - size / 2.0, size), source, Color(1, 1, 1, alpha))
+
+
+## Fills a wall of any height evenly: the picture's top and bottom caps, with its
+## middle repeated in between.
+func _firewall(wall: Rect2) -> void:
+	var texture := ShipArt.texture_of(Config.OBJECT_ART.firewall)
+	var source := texture.get_size()
+	var scale_by := wall.size.x / source.x
+	var cap := minf(wall.size.y / 2.0, source.y * 0.3 * scale_by)
+	_strip(texture, wall, 0.0, cap, 0.0, scale_by)
+	_strip(texture, wall, wall.size.y - cap, cap, source.y - cap / scale_by, scale_by)
+	var y := cap
+	while y < wall.size.y - cap - 0.001:
+		var h := minf(source.y * 0.4 * scale_by, wall.size.y - cap - y)
+		_strip(texture, wall, y, h, source.y * 0.3, scale_by)
+		y += h
+
+
+func _strip(texture: Texture2D, wall: Rect2, y: float, height: float, from: float, scale_by: float) -> void:
+	draw_texture_rect_region(texture, Rect2(wall.position + Vector2(0, y), Vector2(wall.size.x, height)),
+		Rect2(0, from, texture.get_width(), height / scale_by))
 
 
 func _neon(points: PackedVector2Array, px: float) -> void:
