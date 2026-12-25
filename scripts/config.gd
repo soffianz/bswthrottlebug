@@ -4,7 +4,7 @@ class_name Config
 const TITLE := "Throttle Bug"
 const TITLE_FONT_SIZE := 130
 const BUILD_FONT_SIZE := 56
-const TITLE_COLOUR := Color("20f5c3")
+const TITLE_COLOUR := Color("5cf0ff")
 const BUILD_COLOUR := Color("e8fffb")
 const SPACING := 48
 
@@ -55,14 +55,14 @@ const ZOOM_HEIGHT := 60.0
 const ZOOM_EASE := 2.5
 
 # --- Look ---
-const PANEL_COLOUR := Color("071b17f2")
+const PANEL_COLOUR := Color("24104af2")
 const UI_FONT_SIZE := 40
 const BUTTON_HEIGHT := 130.0
 const TOP_MARGIN := 90.0
 const BOTTOM_MARGIN := 50.0
 const TRACK_WIDTH_PX := 7.0
 const GLOW_WIDTH_PX := 26.0
-const TRACK_COLOUR := Color("20f5c3")
+const TRACK_COLOUR := Color("5cf0ff")
 const SHIP_COLOUR := Color(1.0, 0.35, 0.8)
 const GRID_COLOUR := Color(0.6, 0.7, 1.0, 0.07)
 const FLOOR_COLOUR := Color(1.0, 0.25, 0.3)
@@ -166,15 +166,15 @@ const TRAIL_POINTS := 24
 const RETIRED := {"light": 300, "heavy": 900}
 
 # --- Interface palette ---
-const BG_COLOUR := Color("050d0d")
-const CARD_COLOUR := Color("0d231fee")
-const TEXT_COLOUR := Color("e8fffb")
-const MUTED_COLOUR := Color("88aaa4")
-const MINT := Color("20f5c3")
-const BLUE := Color("4aaeff")
-const GOLD := Color("ffbf4a")
-const ROSE := Color("ff8ca9")
-const GREY := Color("536562")
+const BG_COLOUR := Color("150a33")
+const CARD_COLOUR := Color("2b1459ee")
+const TEXT_COLOUR := Color("fff4fd")
+const MUTED_COLOUR := Color("b9a6e0")
+const MINT := Color("5cf0ff")
+const BLUE := Color("ff4fc3")
+const GOLD := Color("ffcc33")
+const ROSE := Color("ff4fc3")
+const GREY := Color("7a63ad")
 const CORNER := 18
 const BORDER := 3
 const BALANCE_FONT_SIZE := 90
