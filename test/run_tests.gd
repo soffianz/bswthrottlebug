@@ -28,6 +28,7 @@ func _run() -> void:
 	await _test_game()
 	await _test_hangar()
 	_test_art()
+	await _test_sound()
 	print("FAILED: %d" % _failures if _failures else "ALL PASSED")
 	quit(1 if _failures else 0)
 
@@ -327,3 +328,52 @@ func _test_art() -> void:
 	file.close()
 	var starter := Profile.load_profile()
 	_check(starter.equipped.vehicle == "beetle" and not starter.owned.has("scout"), "old starter is not a free Explorer")
+
+
+func _test_sound() -> void:
+	Sound.path = "user://test_settings.dat"
+	DirAccess.remove_absolute(Sound.path)
+	var missing := 0
+	for effect in Config.EFFECTS + ["music"]:
+		if load("res://audio/%s.wav" % effect) == null:
+			missing += 1
+	_check(missing == 0, "all sounds load")
+	_check((load("res://audio/music.wav") as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "music loops")
+	Sound.set_switches(true, true)
+	var title: Control = load("res://scenes/title.tscn").instantiate()
+	root.add_child(title)
+	await process_frame
+	await process_frame
+	_check(Sound.music_playing(), "music starts")
+	var panel: Control = title.get_node("SettingsPanel")
+	title.get_node("Box/Settings").pressed.emit()
+	var music: Button = panel.find_child("Music", true, false)
+	music.pressed.emit()
+	_check(panel.visible and not Sound.music_playing() and Sound.effects_on, "music switch works on its own")
+	Sound.music_on = true
+	Sound.load_settings()
+	_check(not Sound.music_on, "switches are saved")
+	music.pressed.emit()
+	panel.find_child("Effects", true, false).pressed.emit()
+	Sound.played.clear()
+	Sound.play("crash")
+	_check(Sound.music_playing() and Sound.played.is_empty(), "effects switch works on its own")
+	Sound.set_switches(true, true)
+	title.queue_free()
+
+	var game: Control = load("res://scenes/game.tscn").instantiate()
+	game.save_path = "user://test_sound.dat"
+	game.map_path = "user://test_map.dat"
+	root.add_child(game)
+	await process_frame
+	Sound.played.clear()
+	game.map = MapData.new()
+	game.map.shards.append(Vector2(30, -100))
+	game.map.walls.append(Rect2(70, -110, 4, 20))
+	game.track.strokes.clear()
+	game.track.add_line(PackedVector2Array([Vector2(-5, -98.5), Vector2(200, -98.5)]), false, 0.0)
+	game.launch()
+	for i in 600:
+		game._step_with_sound()
+	_check(Sound.played.get("launch") == 1 and Sound.played.get("shard") == 1 and Sound.played.get("crash") == 1, "ride makes launch, shard and crash sounds once %s" % Sound.played)
+	game.queue_free()

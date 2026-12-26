@@ -240,3 +240,10 @@ const CLOUD_ALPHA := 0.8
 const HEADER_ART := "res://art/menu/header.png"
 const TITLE_BOX_TOP := 0.66
 const TITLE_CITY_BOTTOM := 0.84
+
+# --- Sound ---
+const SETTINGS_PATH := "user://settings.dat"
+const EFFECTS := ["draw", "launch", "land", "flip", "shard", "near_miss", "crash", "unlock"]
+const MUSIC_DB := -8.0
+const EFFECT_VOICES := 6
+const LAND_SOUND_AIR_SECONDS := 0.25

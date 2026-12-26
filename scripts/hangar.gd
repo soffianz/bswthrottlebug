@@ -13,6 +13,7 @@ var _asking := ""
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
+	Sound.ensure()
 	profile = Profile.load_profile()
 	var column := VBoxContainer.new()
 	add_child(column)
@@ -121,7 +122,8 @@ func _choose(id: String) -> void:
 		profile.equip(id)
 		_asking = ""
 	elif _asking == id:
-		profile.buy(id)
+		if profile.buy(id):
+			Sound.play("unlock")
 		_asking = ""
 	elif profile.credits >= Profile.item(id).price:
 		_asking = id

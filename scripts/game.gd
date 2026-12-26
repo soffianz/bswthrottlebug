@@ -42,6 +42,7 @@ var _results_text: Label
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = UI.theme()
+	Sound.ensure()
 	profile = Profile.load_profile()
 	track.restore(save_path)
 	_load_map()
@@ -351,7 +352,8 @@ func touch_up(index: int, canceled := false) -> void:
 	if not _fingers.is_empty():
 		return
 	if _drawing and not canceled:
-		track.add_line(_inside_map(_stroke), tool == Tool.PENCIL, Config.SNAP_PX / _zoom)
+		if track.add_line(_inside_map(_stroke), tool == Tool.PENCIL, Config.SNAP_PX / _zoom):
+			Sound.play("draw")
 		_changed()
 	elif _erasing:
 		_changed()
@@ -380,6 +382,7 @@ func launch(start := Config.LAUNCH_POINT, preview := false) -> void:
 	_preview = preview
 	ride = Ride.new(track.strokes, start, map, profile.stats())
 	_banked = preview
+	Sound.play("launch")
 	_trail.clear()
 	_hangar.hide()
 	_results.hide()
@@ -430,7 +433,7 @@ func _process(delta: float) -> void:
 	# Frame time only decides how many fixed steps to run, never their size.
 	_clock = minf(_clock + delta, 0.25)
 	while _clock >= Ride.DT:
-		ride.step()
+		_step_with_sound()
 		_clock -= Ride.DT
 		if ride.finished:
 			_show_results()
@@ -450,6 +453,29 @@ func _process(delta: float) -> void:
 	if not _preview and not ride.finished:
 		_status.text += "  %d pts" % ride.score().total
 	queue_redraw()
+
+
+## One physics step, with a sound for whatever it caused. The simulation itself
+## knows nothing about sound.
+func _step_with_sound() -> void:
+	if ride.finished:
+		return
+	var air := ride._air_steps * Ride.DT
+	var flips := ride.flips
+	var near := ride.near_misses
+	var shards := ride.collected.size()
+	ride.step()
+	if ride.crashed:
+		Sound.play("crash")
+		return
+	if ride._air_steps == 0 and air > Config.LAND_SOUND_AIR_SECONDS:
+		Sound.play("land")
+	if ride.flips > flips:
+		Sound.play("flip")
+	if ride.near_misses > near:
+		Sound.play("near_miss")
+	if ride.collected.size() > shards:
+		Sound.play("shard")
 
 
 ## Pays out a run once, however it was left. Previews never pay.
